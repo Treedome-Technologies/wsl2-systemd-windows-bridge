@@ -1,0 +1,25 @@
+# Optional: copy to config.toml to change anything. Every setting below shows
+# its default; anything left out keeps that default, and without a config.toml
+# everything is enabled. After changing config.toml, run
+# `install.py uninstall` then `install.py install`.
+
+# Windows events to publish. A disabled event's target is not installed and
+# the bridge ignores the event.
+[events]
+logon = true
+logoff = true
+lock = true
+unlock = true
+suspend = true
+resume = true
+shutdown = true
+
+# Windows Task Scheduler tasks that start WSL at logon and on wake and keep it
+# running, so the bridge (and every other user service) is up.
+[tasks]
+enabled = true                    # false: install creates no Windows tasks
+folder = '\wsl2-windows-events\'  # Task Scheduler folder: '\' for the root, or one level like '\Custom\'
+# distro = "Ubuntu"               # default: your default WSL distro
+start_task = "Start WSL2"
+update = true                     # run `wsl --update` (elevated) before starting WSL; one UAC prompt at install/uninstall
+update_task = "Update WSL2"

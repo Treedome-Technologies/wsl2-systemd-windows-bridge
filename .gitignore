@@ -1,2 +1,4 @@
 __pycache__/
-.linger-enabled-by-install
+config.toml
+install-state.json
+wsl2-windows-events.service

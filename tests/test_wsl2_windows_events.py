@@ -21,7 +21,8 @@ from types import SimpleNamespace
 from unittest import mock
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
-SPEC = importlib.util.spec_from_file_location("wsl2_windows_events", PROJECT_DIR / "wsl2-windows-events.py")
+sys.path.insert(0, str(PROJECT_DIR))
+SPEC =importlib.util.spec_from_file_location("wsl2_windows_events", PROJECT_DIR / "wsl2-windows-events.py")
 we = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(we)
 
@@ -136,11 +137,22 @@ class BridgeTest(unittest.TestCase):
         """
         runner = FakeRunner()
         with self.assertLogs(we.log, "INFO") as logs:
-            status = we.bridge(source("ready", "unlock", "", "bogus", "resume\r"), runner)
+            status = we.bridge(source("ready", "unlock", "", "bogus", "resume\r"), runner=runner)
         self.assertEqual(status, 0)
         self.assertEqual(runner.calls, [start("unlock"), start("resume")])
         self.assertTrue(any("Listening" in line for line in logs.output))
         self.assertTrue(any("bogus" in line and "WARNING" in line for line in logs.output))
+
+    def test_bridge_skips_disabled_events(self):
+        """
+        test_bridge_skips_disabled_events
+
+        Only the enabled events are published; disabled ones are not warnings.
+        """
+        runner = FakeRunner()
+        with self.assertNoLogs(we.log, "WARNING"):
+            we.bridge(source("lock", "unlock", "suspend"), events=("unlock",), runner=runner)
+        self.assertEqual(runner.calls, [start("unlock")])
 
     def test_bridge_returns_the_source_exit_status(self):
         """
@@ -148,7 +160,7 @@ class BridgeTest(unittest.TestCase):
 
         The event source's exit status is passed back.
         """
-        self.assertEqual(we.bridge([sys.executable, "-c", "raise SystemExit(3)"], FakeRunner()), 3)
+        self.assertEqual(we.bridge([sys.executable, "-c", "raise SystemExit(3)"], runner=FakeRunner()), 3)
 
     def test_powershell_command_encodes_the_script(self):
         """
@@ -156,8 +168,9 @@ class BridgeTest(unittest.TestCase):
 
         -EncodedCommand carries PS_SCRIPT as base64 UTF-16LE.
         """
-        command = we.powershell_command()
-        self.assertEqual(command[:-1], [we.POWERSHELL, "-NoProfile", "-NonInteractive", "-EncodedCommand"])
+        with mock.patch.object(we.settings, "powershell", return_value="/fake/powershell.exe"):
+            command = we.powershell_command()
+        self.assertEqual(command[:-1], ["/fake/powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand"])
         self.assertEqual(base64.b64decode(command[-1]).decode("utf-16-le"), we.PS_SCRIPT)
 
     def test_script_and_python_agree_on_event_names(self):
@@ -178,11 +191,11 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(names, {f"windows-{event}.target" for event in we.EVENTS})
 
     @unittest.skipUnless(shutil.which("systemd-analyze"), "systemd-analyze not installed")
-    def test_unit_files_verify(self):
+    def test_target_files_verify(self):
         """
-        test_unit_files_verify
+        test_target_files_verify
 
-        systemd-analyze accepts every unit file.
+        systemd-analyze accepts every target file.
         """
         units = sorted(str(path) for path in (PROJECT_DIR / "units").iterdir())
         result = subprocess.run(["systemd-analyze", "--user", "verify", *units], capture_output=True, text=True)
@@ -207,8 +220,30 @@ class BridgeTest(unittest.TestCase):
         """
         with mock.patch.object(sys, "argv", ["wsl2-windows-events.py", "run"]), \
                 mock.patch.object(we, "powershell_command", return_value=source("ready")), \
+                mock.patch.object(we.settings, "load", return_value=SimpleNamespace(events=we.EVENTS)), \
                 self.assertLogs(we.log, "ERROR"):
             self.assertEqual(we.main(), 1)
+
+    def test_main_with_an_invalid_config_exits_2_without_starting_powershell(self):
+        """
+        test_main_with_an_invalid_config_exits_2_without_starting_powershell
+
+        Exit status 2 (the one the unit does not restart on) for an invalid
+        config.toml or when powershell.exe cannot be located.
+        """
+        error = we.settings.SettingsError("bad")
+        for load, powershell in (
+            ({"side_effect": error}, {"return_value": "/fake/powershell.exe"}),
+            ({"return_value": SimpleNamespace(events=we.EVENTS)}, {"side_effect": error}),
+        ):
+            with self.subTest(load=load, powershell=powershell), \
+                    mock.patch.object(sys, "argv", ["wsl2-windows-events.py", "run"]), \
+                    mock.patch.object(we.settings, "load", **load), \
+                    mock.patch.object(we.settings, "powershell", **powershell), \
+                    mock.patch.object(we, "bridge") as bridge, \
+                    self.assertLogs(we.log, "ERROR"):
+                self.assertEqual(we.main(), 2)
+            bridge.assert_not_called()
 
 
 if __name__ == "__main__":

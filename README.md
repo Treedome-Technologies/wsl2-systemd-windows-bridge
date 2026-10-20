@@ -3,7 +3,8 @@
 Makes Windows session and power events available to systemd in WSL2. A user
 service listens for them through WSL interop and starts a matching user
 target, so any of your own units can run on, say, unlock or wake without
-this tool knowing about them.
+this tool knowing about them. It also sets up the Windows scheduled tasks
+that start WSL at logon and on wake and keep it running.
 
 | Target | Started when |
 |---|---|
@@ -18,26 +19,37 @@ this tool knowing about them.
 For the first Windows logon and for WSL starting, use `default.target`: they
 happen before this service is running.
 
-## Setup
+## Requirements
 
-- WSL2 with systemd enabled (`[boot] systemd=true` in `/etc/wsl.conf`) and
-  interop on (the default).
-- WSL has to be running to see events. To start it at Windows logon and keep
-  it up, run this from a Windows Task Scheduler task triggered at logon:
+WSL2 with systemd enabled (`[boot] systemd=true` in `/etc/wsl.conf`) and
+interop on (the default). WSL1 is not supported.
 
-  ```
-  C:\Windows\System32\wsl.exe -d <distro> --exec /usr/bin/sleep infinity
-  ```
+## Configuration
+
+Everything is enabled by default and `config.toml` is optional. To change
+something, copy `config.example.toml` to `config.toml` and edit it:
+
+- `[events]` turns individual events off.
+- `[tasks]` controls the Windows scheduled tasks: whether to create them,
+  their Task Scheduler folder (default `\wsl2-windows-events\`) and names,
+  the distro, and whether to run `wsl --update` before starting WSL.
 
 ## Install
 
 ```bash
-./install.py install      # link the targets, enable and start the service, enable linger
-./install.py uninstall    # undo exactly those steps, in reverse
+./install.py install
+./install.py uninstall
 ```
 
-Linger is turned on only if it was off, and turned off on uninstall only if
-install turned it on.
+Install links the event targets, enables and starts the service, turns on
+linger, and creates the scheduled tasks. Uninstall undoes exactly what
+install did. To apply a changed `config.toml`, uninstall, then install again.
+
+- With `update = true` (the default), install and uninstall show one UAC
+  prompt, because the update task runs with highest privileges.
+- Install refuses to replace an existing task with the same name.
+- Linger is turned on only if it was off, and turned off on uninstall only if
+  install turned it on.
 
 ## Reacting to an event
 
