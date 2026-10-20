@@ -2,10 +2,10 @@
 
 ## Layout
 
-- `windows-events.py` — the bridge: runs `PS_SCRIPT` with `powershell.exe
+- `wsl2-windows-events.py` — the bridge: runs `PS_SCRIPT` with `powershell.exe
   -EncodedCommand`, reads one event name per line, and starts
   `windows-<event>.target`.
-- `units/` — `windows-events.service` and one `.target` per event. The targets
+- `units/` — `wsl2-windows-events.service` and one `.target` per event. The targets
   hold nothing but a description; consumers attach with `WantedBy=`.
 - `install.py` — install/uninstall; independent of the bridge (never imports
   it). It links every `units/windows-*.target`, so adding an event needs no
@@ -69,7 +69,7 @@
 
 ## Tests
 
-- `test_windows_events.py` — publishing (`--no-block`, failures logged), the
+- `test_wsl2_windows_events.py` — publishing (`--no-block`, failures logged), the
   read loop against a Python stand-in for PowerShell (known events, blank
   lines, unexpected output, CRLF, exit status), the encoded command round
   trip, C#/Python agreement on event names, one target file per event, and

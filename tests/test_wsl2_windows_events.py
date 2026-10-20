@@ -1,7 +1,7 @@
 """
-test_windows_events
+test_wsl2_windows_events
 
-Tests for windows-events.py. PowerShell is replaced by a small Python
+Tests for wsl2-windows-events.py. PowerShell is replaced by a small Python
 stand-in that prints event names, and systemctl by a recording fake, so
 nothing touches Windows or the real user systemd instance. The unit files
 are checked with systemd-analyze when it is installed.
@@ -21,7 +21,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
-SPEC = importlib.util.spec_from_file_location("windows_events", PROJECT_DIR / "windows-events.py")
+SPEC = importlib.util.spec_from_file_location("wsl2_windows_events", PROJECT_DIR / "wsl2-windows-events.py")
 we = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(we)
 
@@ -195,7 +195,7 @@ class BridgeTest(unittest.TestCase):
         No arguments prints usage and returns 1.
         """
         out = io.StringIO()
-        with mock.patch.object(sys, "argv", ["windows-events.py"]), contextlib.redirect_stdout(out):
+        with mock.patch.object(sys, "argv", ["wsl2-windows-events.py"]), contextlib.redirect_stdout(out):
             self.assertEqual(we.main(), 1)
         self.assertIn("usage:", out.getvalue())
 
@@ -205,7 +205,7 @@ class BridgeTest(unittest.TestCase):
 
         Even a clean exit of the event source is a failure, so systemd restarts it.
         """
-        with mock.patch.object(sys, "argv", ["windows-events.py", "run"]), \
+        with mock.patch.object(sys, "argv", ["wsl2-windows-events.py", "run"]), \
                 mock.patch.object(we, "powershell_command", return_value=source("ready")), \
                 self.assertLogs(we.log, "ERROR"):
             self.assertEqual(we.main(), 1)

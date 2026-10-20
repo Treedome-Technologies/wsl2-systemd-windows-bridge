@@ -2,7 +2,7 @@
 """
 install
 
-Installs or removes the windows-events service and its event targets.
+Installs or removes the wsl2-windows-events service and its event targets.
 Uninstall undoes the install steps in reverse order:
 
   install                                      uninstall
@@ -40,7 +40,7 @@ from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent
 UNIT_DIR = PROJECT_DIR / "units"
-SERVICE_FILE = UNIT_DIR / "windows-events.service"
+SERVICE_FILE = UNIT_DIR / "wsl2-windows-events.service"
 TARGET_FILES = sorted(UNIT_DIR.glob("windows-*.target"))
 LINGER_MARKER = PROJECT_DIR / ".linger-enabled-by-install"
 
@@ -140,7 +140,7 @@ def main():
         int: Exit status.
     """
     logging.basicConfig(level=logging.INFO, format="%(levelname)-8s %(message)s")
-    parser = argparse.ArgumentParser(description="Install or remove the windows-events systemd user service.")
+    parser = argparse.ArgumentParser(description="Install or remove the wsl2-windows-events systemd user service.")
     parser.add_argument("action", choices=["install", "uninstall"])
     if len(sys.argv) == 1:
         parser.print_help()

@@ -58,7 +58,7 @@ screen: `systemctl --user start windows-unlock.target`.
 ## Logs
 
 ```bash
-journalctl --user -u windows-events.service -f
+journalctl --user -u wsl2-windows-events.service -f
 ```
 
 ## Tests

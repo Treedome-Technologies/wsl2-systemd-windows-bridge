@@ -1,2 +1,2 @@
 [Unit]
-Description=Windows session logging off (windows-events)
+Description=Windows session logging off (wsl2-windows-events)

@@ -1,2 +1,2 @@
 [Unit]
-Description=Windows going to sleep (windows-events)
+Description=Windows going to sleep (wsl2-windows-events)

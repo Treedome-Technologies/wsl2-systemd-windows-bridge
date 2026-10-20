@@ -1,2 +1,2 @@
 [Unit]
-Description=Windows shutting down, best effort (windows-events)
+Description=Windows shutting down, best effort (wsl2-windows-events)

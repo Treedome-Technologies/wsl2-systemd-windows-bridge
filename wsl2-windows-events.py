@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-windows-events
+wsl2-windows-events
 
 Publishes Windows session and power events to the systemd user manager in
 WSL as targets, so any user unit can react to them with WantedBy= without
@@ -17,7 +17,7 @@ name starts windows-<name>.target.
   shutdown  Windows is shutting down (best effort; WSL may already be stopping)
 
 Usage:
-  windows-events.py run
+  wsl2-windows-events.py run
 """
 
 import argparse
