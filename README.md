@@ -1,4 +1,4 @@
-# windows-events
+# wsl2-windows-events
 
 Makes Windows session and power events available to systemd in WSL2. A user
 service listens for them through WSL interop and starts a matching user

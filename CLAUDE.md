@@ -1,4 +1,4 @@
-# windows-events — design notes
+# wsl2-windows-events — design notes
 
 ## Layout
 

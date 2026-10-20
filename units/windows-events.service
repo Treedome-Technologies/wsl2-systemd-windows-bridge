@@ -2,7 +2,7 @@
 Description=Publish Windows session and power events as systemd targets
 
 [Service]
-ExecStart=/usr/bin/python3 %h/git/windows-events/windows-events.py run
+ExecStart=/usr/bin/python3 %h/git/wsl2-windows-events/windows-events.py run
 Restart=always
 RestartSec=30
 
