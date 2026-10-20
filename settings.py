@@ -28,9 +28,9 @@ TASK_DEFAULTS = {
     "enabled": True,
     "folder": "\\wsl2-windows-events\\",
     "distro": "",
-    "start_task": "Start WSL2",
+    "start_task_name": "Start WSL2",
     "update": True,
-    "update_task": "Update WSL2",
+    "update_task_name": "Update WSL2",
 }
 
 # Values end up in PowerShell single-quoted strings and task arguments, so
@@ -64,18 +64,18 @@ class Settings:
         tasks (bool): Whether install creates Windows tasks.
         folder (str): Task Scheduler folder, "\\" or "\\Name\\".
         distro (str): WSL distro for the start task; "" for the default distro.
-        start_task (str): Name of the task that starts WSL.
+        start_task_name (str): Name of the task that starts WSL.
         update (bool): Whether an elevated task runs `wsl --update` first.
-        update_task (str): Name of the update task.
+        update_task_name (str): Name of the update task.
     """
 
     events: tuple
     tasks: bool
     folder: str
     distro: str
-    start_task: str
+    start_task_name: str
     update: bool
-    update_task: str
+    update_task_name: str
 
 
 @functools.cache
@@ -144,14 +144,14 @@ def load(path=CONFIG_FILE):
 
     events = data.get("events", {})
     tasks = {**TASK_DEFAULTS, **data.get("tasks", {})}
-    if tasks["start_task"] == tasks["update_task"]:
-        raise SettingsError("tasks.start_task and tasks.update_task must differ")
+    if tasks["start_task_name"] == tasks["update_task_name"]:
+        raise SettingsError("tasks.start_task_name and tasks.update_task_name must differ")
     return Settings(
         events=tuple(event for event in EVENTS if check(events.get(event, True), bool, f"events.{event}")),
         tasks=check(tasks["enabled"], bool, "tasks.enabled"),
         folder=check(tasks["folder"], str, "tasks.folder", FOLDER_PATTERN),
         distro=check(tasks["distro"], str, "tasks.distro", DISTRO_PATTERN),
-        start_task=check(tasks["start_task"], str, "tasks.start_task", NAME_PATTERN),
+        start_task_name=check(tasks["start_task_name"], str, "tasks.start_task_name", NAME_PATTERN),
         update=check(tasks["update"], bool, "tasks.update"),
-        update_task=check(tasks["update_task"], str, "tasks.update_task", NAME_PATTERN),
+        update_task_name=check(tasks["update_task_name"], str, "tasks.update_task_name", NAME_PATTERN),
     )

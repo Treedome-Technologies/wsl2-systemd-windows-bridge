@@ -61,7 +61,7 @@ class SettingsTest(unittest.TestCase):
         config = settings.load(self.path)
         self.assertEqual(config.events, settings.EVENTS)
         self.assertEqual(
-            (config.tasks, config.folder, config.distro, config.start_task, config.update, config.update_task),
+            (config.tasks, config.folder, config.distro, config.start_task_name, config.update, config.update_task_name),
             (True, "\\wsl2-windows-events\\", "", "Start WSL2", True, "Update WSL2"),
         )
 
@@ -82,7 +82,7 @@ class SettingsTest(unittest.TestCase):
         """
         config = self.load("[events]\nlock = false\nshutdown = false\n[tasks]\nfolder = '\\Custom\\'\nupdate = false\n")
         self.assertEqual(config.events, ("logon", "logoff", "unlock", "suspend", "resume"))
-        self.assertEqual((config.folder, config.update, config.start_task), ("\\Custom\\", False, "Start WSL2"))
+        self.assertEqual((config.folder, config.update, config.start_task_name), ("\\Custom\\", False, "Start WSL2"))
 
     def test_root_folder_and_a_distro_are_accepted(self):
         """
@@ -108,10 +108,11 @@ class SettingsTest(unittest.TestCase):
             "[tasks]\nupdate = 1\n",
             "[tasks]\nfolder = 'Custom'\n",
             "[tasks]\nfolder = '\\a\\b\\'\n",
-            "[tasks]\nstart_task = \"it's\"\n",
-            "[tasks]\nstart_task = ''\n",
+            "[tasks]\nstart_task_name = \"it's\"\n",
+            "[tasks]\nstart_task_name = ''\n",
             "[tasks]\ndistro = 'my distro'\n",
-            "[tasks]\nstart_task = 'Same'\nupdate_task = 'Same'\n",
+            "[tasks]\nstart_task_name = 'Same'\nupdate_task_name = 'Same'\n",
+            "[tasks]\nstart_task = 'Old Key'\n",
             "not toml\n",
         ):
             with self.subTest(text=text), self.assertRaises(settings.SettingsError):

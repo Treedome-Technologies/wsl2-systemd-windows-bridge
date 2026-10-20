@@ -166,11 +166,15 @@ class BridgeTest(unittest.TestCase):
         """
         test_powershell_command_encodes_the_script
 
-        -EncodedCommand carries PS_SCRIPT as base64 UTF-16LE.
+        -EncodedCommand carries PS_SCRIPT as base64 UTF-16LE, and PowerShell
+        runs MTA: in STA, SystemEvents' hidden window lives on the sleeping
+        main thread, so no session or power event is ever dispatched.
         """
         with mock.patch.object(we.settings, "powershell", return_value="/fake/powershell.exe"):
             command = we.powershell_command()
-        self.assertEqual(command[:-1], ["/fake/powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand"])
+        self.assertEqual(
+            command[:-1], ["/fake/powershell.exe", "-MTA", "-NoProfile", "-NonInteractive", "-EncodedCommand"]
+        )
         self.assertEqual(base64.b64decode(command[-1]).decode("utf-16-le"), we.PS_SCRIPT)
 
     def test_script_and_python_agree_on_event_names(self):

@@ -87,7 +87,10 @@ def powershell_command():
         list: The command line.
     """
     encoded = base64.b64encode(PS_SCRIPT.encode("utf-16-le")).decode("ascii")
-    return [settings.powershell(), "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded]
+    # MTA: in STA (powershell.exe's default) SystemEvents puts its hidden
+    # window on the calling thread, which here only sleeps, so no event
+    # would ever be dispatched. In MTA it runs its own message thread.
+    return [settings.powershell(), "-MTA", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded]
 
 
 def publish(event, runner=subprocess.run):

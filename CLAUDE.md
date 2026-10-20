@@ -35,6 +35,13 @@
 - **C# handlers via `Add-Type`.** `Microsoft.Win32.SystemEvents` raises its
   events on its own thread. Handlers written in C# run there without needing
   a PowerShell runspace, and print directly to stdout.
+- **`-MTA`.** `powershell.exe` 5.1 runs STA by default. On an STA thread,
+  `SystemEvents` creates its hidden window on that thread and relies on it to
+  pump messages, but the script's main thread only sleeps, so the subscription
+  succeeds and no event is ever dispatched. With `-MTA`, `SystemEvents` runs its
+  own message thread. Verified side by side: subscribed to
+  `UserPreferenceChanged` and broadcast `WM_SETTINGCHANGE` ("Environment", as
+  `setx` does); the STA process got nothing, the MTA process got the event.
 - **`$ProgressPreference = 'SilentlyContinue'`.** Without it, `Add-Type`'s
   progress record is serialized to stdout as a `#< CLIXML` line when stdout is
   not a console (observed).
@@ -85,8 +92,9 @@
   `schtasks /run /tn "<folder><start task>"` (actions run in order). Two tasks
   rather than one: a single task would stay running because of the keep-alive,
   so its wake trigger and the update would be skipped, and the keep-alive
-  would run elevated. The start task keeps a logon trigger as a fallback;
-  without `update`, it has the logon and wake triggers itself.
+  would run elevated. The start task then has no triggers of its own (the
+  update task starts it on logon and wake, and `wsl --update` exits quickly
+  when offline); without `update`, it has the logon and wake triggers itself.
 - **Program names.** Actions use `wsl.exe`, `conhost.exe`, and `schtasks.exe`
   without a path: Windows searches its system folder when starting a program,
   so no Windows install location is assumed.

@@ -473,12 +473,12 @@ class TaskDefinitionTest(unittest.TestCase):
         test_start_task_keeps_wsl_running_unelevated
 
         Not elevated, no time limit, no second instance, battery-independent,
-        logon-only when the update task chains to it.
+        and no triggers of its own: the update task starts it.
         """
         elevated, task = self.tasks()["Start WSL2"]
         self.assertFalse(elevated)
         self.assertEqual(task.findtext("t:Principals/t:Principal/t:RunLevel", namespaces=NS), "LeastPrivilege")
-        self.assertEqual([t.tag.split("}")[1] for t in task.find("t:Triggers", NS)], ["LogonTrigger"])
+        self.assertIsNone(task.find("t:Triggers", NS))
         task_settings = {s.tag.split("}")[1]: s.text for s in task.find("t:Settings", NS)}
         self.assertEqual(task_settings, {
             "MultipleInstancesPolicy": "IgnoreNew", "DisallowStartIfOnBatteries": "false",

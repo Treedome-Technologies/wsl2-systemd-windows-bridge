@@ -24,8 +24,8 @@ checkout's location and the Python running the install.
 Windows tasks: the start task runs `wsl.exe --exec sleep infinity` so WSL
 starts and stays up, and does nothing while that keep-alive is running.
 With update enabled, an elevated update task runs `wsl --update` on logon and
-wake and then starts the start task, which keeps a logon trigger as a
-fallback; without it, the start task has the logon and wake triggers itself.
+wake and then starts the start task, which has no triggers of its own;
+without it, the start task has the logon and wake triggers itself.
 Tasks are registered and unregistered through PowerShell over WSL interop,
 elevated (one UAC prompt) only when the update task is involved. Install
 refuses to replace an existing task.
@@ -212,7 +212,8 @@ def task_xml(user, description, triggers, elevated, time_limit, actions):
     Args:
         user (str): Windows account (DOMAIN\\name).
         description (str): Task description.
-        triggers (list): "logon" and/or "wake" (the Power-Troubleshooter event 1).
+        triggers (list): "logon" and/or "wake" (the Power-Troubleshooter event
+            1); empty for a task only started by another task.
         elevated (bool): Run with highest privileges.
         time_limit (str): ISO 8601 duration; "PT0S" for no limit.
         actions (list): (program, arguments) pairs, run in order.
@@ -222,7 +223,7 @@ def task_xml(user, description, triggers, elevated, time_limit, actions):
     """
     task = ET.Element("Task", version="1.2", xmlns=TASK_NS)
     ET.SubElement(ET.SubElement(task, "RegistrationInfo"), "Description").text = description
-    trigger_list = ET.SubElement(task, "Triggers")
+    trigger_list = ET.SubElement(task, "Triggers") if triggers else None
     for trigger in triggers:
         if trigger == "logon":
             ET.SubElement(ET.SubElement(trigger_list, "LogonTrigger"), "UserId").text = user
@@ -263,17 +264,17 @@ def windows_tasks(config, user):
         list: (name, elevated, xml) per task, in registration order.
     """
     distro = f"-d {config.distro} " if config.distro else ""
-    start = (config.start_task, False, task_xml(
+    start = (config.start_task_name, False, task_xml(
         user, "Starts WSL and keeps it running (wsl2-windows-events).",
-        ["logon"] if config.update else ["logon", "wake"], False, "PT0S",
+        [] if config.update else ["logon", "wake"], False, "PT0S",
         [(CONHOST, f"--headless {WSL} {distro}--exec /usr/bin/sleep infinity")],
     ))
     if not config.update:
         return [start]
-    update = (config.update_task, True, task_xml(
+    update = (config.update_task_name, True, task_xml(
         user, "Updates WSL, then starts the start task (wsl2-windows-events).",
         ["logon", "wake"], True, "PT1H",
-        [(WSL, "--update"), (SCHTASKS, f'/run /tn "{config.folder}{config.start_task}"')],
+        [(WSL, "--update"), (SCHTASKS, f'/run /tn "{config.folder}{config.start_task_name}"')],
     ))
     return [start, update]
 
