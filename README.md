@@ -8,6 +8,7 @@ running from logon, so those units and any other user services are up.
 
 | Target | Task Scheduler trigger |
 |---|---|
+| `windows-startup.target` | At startup (before anyone signs in) |
 | `windows-logon.target` | At log on |
 | `windows-lock.target` | On workstation lock |
 | `windows-unlock.target` | On workstation unlock |
@@ -25,8 +26,8 @@ The rest of Task Scheduler is covered by systemd itself:
 - **Sign-out and shutdown:** both end WSL, which shuts systemd down normally,
   so use `ExecStop=` on a running service.
 
-There is no trigger for going to sleep (Task Scheduler cannot run anything
-before sleep either), and none for Windows startup before anyone signs in.
+There is no trigger for going to sleep: Task Scheduler cannot run anything
+before sleep either.
 
 ## Requirements
 
@@ -57,8 +58,9 @@ trigger and rule (plus the keep-alive tasks) in the Task Scheduler folder.
 Uninstall undoes exactly what install did. To apply a changed `config.toml`,
 uninstall, then install again.
 
-- With `update = true` (the default), install and uninstall show one UAC
-  prompt, because the update task runs with highest privileges.
+- With the `startup` trigger or `update = true` (both on by default), install
+  and uninstall show one UAC prompt: only an administrator can create a task
+  that runs before sign-in or with highest privileges.
 - Install refuses to replace an existing task with the same name.
 - Linger is turned on only if it was off, and turned off on uninstall only if
   install turned it on.

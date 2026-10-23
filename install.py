@@ -20,6 +20,7 @@ install did even if config.toml changed in between:
 Windows tasks, all in one Task Scheduler folder:
 - one per enabled trigger and per event rule, running
   `wsl.exe --exec systemctl --user start --no-block windows-<name>.target`;
+  the startup task runs at boot whether or not the user is logged on (S4U);
 - with keepalive, a start task running `wsl.exe --exec sleep infinity` so
   WSL starts and stays up (it does nothing while that keep-alive runs);
 - with update, an elevated update task that runs `wsl --update` on logon and
@@ -27,8 +28,8 @@ Windows tasks, all in one Task Scheduler folder:
   without update, the start task has the logon and wake triggers itself.
 
 Tasks are registered and unregistered through PowerShell over WSL interop,
-elevated (one UAC prompt) only when the update task is involved. Install
-refuses to replace an existing task.
+elevated (one UAC prompt) only when the startup or update task is involved.
+Install refuses to replace an existing task.
 
 Units are stopped before they are disabled: disabling a running unit removes
 its unit file out from under it and can leave it in the failed state.
@@ -210,17 +211,18 @@ def rule_query(rule):
     return f"*[System[{' and '.join(conditions)}]]"
 
 
-def task_xml(user, description, triggers, elevated, time_limit, actions, instances="IgnoreNew"):
+def task_xml(user, description, triggers, elevated, time_limit, actions, instances="IgnoreNew",
+             logon_type="InteractiveToken"):
     """
     task_xml
 
-    Builds a Task Scheduler task definition: runs as `user` only while they
-    are logged on, and ignores battery state.
+    Builds a Task Scheduler task definition that runs as `user` and ignores
+    battery state.
 
     Args:
         user (str): Windows account (DOMAIN\\name).
         description (str): Task description.
-        triggers (list): Trigger tuples: ("logon",), ("idle",),
+        triggers (list): Trigger tuples: ("boot",), ("logon",), ("idle",),
             ("session", <state change>), or ("event", <subscription>); empty
             for a task only started by another task.
         elevated (bool): Run with highest privileges.
@@ -228,6 +230,9 @@ def task_xml(user, description, triggers, elevated, time_limit, actions, instanc
         actions (list): (program, arguments) pairs, run in order.
         instances (str): MultipleInstancesPolicy when it is triggered again
             while running.
+        logon_type (str): "InteractiveToken" (only while the user is logged
+            on, in their session) or "S4U" (whether or not they are logged on,
+            no stored password).
 
     Returns:
         str: The task XML.
@@ -236,7 +241,9 @@ def task_xml(user, description, triggers, elevated, time_limit, actions, instanc
     ET.SubElement(ET.SubElement(task, "RegistrationInfo"), "Description").text = description
     trigger_list = ET.SubElement(task, "Triggers") if triggers else None
     for kind, *value in triggers:
-        if kind == "logon":
+        if kind == "boot":
+            ET.SubElement(trigger_list, "BootTrigger")
+        elif kind == "logon":
             ET.SubElement(ET.SubElement(trigger_list, "LogonTrigger"), "UserId").text = user
         elif kind == "idle":
             ET.SubElement(trigger_list, "IdleTrigger")
@@ -248,7 +255,7 @@ def task_xml(user, description, triggers, elevated, time_limit, actions, instanc
             ET.SubElement(ET.SubElement(trigger_list, "EventTrigger"), "Subscription").text = value[0]
     principal = ET.SubElement(ET.SubElement(task, "Principals"), "Principal", id="Author")
     ET.SubElement(principal, "UserId").text = user
-    ET.SubElement(principal, "LogonType").text = "InteractiveToken"
+    ET.SubElement(principal, "LogonType").text = logon_type
     ET.SubElement(principal, "RunLevel").text = "HighestAvailable" if elevated else "LeastPrivilege"
     task_settings = ET.SubElement(task, "Settings")
     for key, value in (
@@ -288,15 +295,21 @@ def windows_tasks(config, user):
     distro = f"-d {config.distro} " if config.distro else ""
     wake = ("event", event_subscription("System", WAKE_QUERY))
 
-    def fire(name, triggers):
+    def fire(name, triggers, logon_type="InteractiveToken"):
         target = f"{name}.target"
-        return (name, False, task_xml(
+        # Only an administrator can register a task that runs without the
+        # user logged on (S4U), so such a task makes registration elevated.
+        return (name, logon_type == "S4U", task_xml(
             user, f"Starts {target} in WSL (wsl2-systemd-windows-bridge).", triggers, False, "PT5M",
             [(CONHOST, f"--headless {WSL} {distro}--exec systemctl --user start --no-block {target}")], "Queue",
+            logon_type,
         ))
 
     tasks = []
     for trigger in config.triggers:
+        if trigger == "startup":
+            tasks.append(fire("windows-startup", [("boot",)], "S4U"))
+            continue
         if trigger in SESSION_STATES:
             triggers = [("session", SESSION_STATES[trigger])]
         elif trigger == "resume":

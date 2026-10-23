@@ -88,7 +88,7 @@ class SettingsTest(unittest.TestCase):
         )
         self.assertEqual(
             config.triggers,
-            ("logon", "lock", "unlock", "connect-local", "disconnect-local", "resume"),
+            ("startup", "logon", "lock", "unlock", "connect-local", "disconnect-local", "resume"),
         )
         self.assertEqual((config.folder, config.update, config.keepalive), ("\\Custom\\", False, True))
 

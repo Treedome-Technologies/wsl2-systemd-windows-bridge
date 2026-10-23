@@ -34,6 +34,14 @@
   while the previous run is still going (quick lock/unlock) is not dropped, and
   a 5-minute limit. The idle task sets `StopOnIdleEnd=false` so Task Scheduler
   does not kill it the moment the user returns.
+- **Startup.** `windows-startup` has a `BootTrigger` and runs as S4U ("run
+  whether user is logged on or not", no stored password), so it fires before
+  anyone signs in. Registering an S4U task is refused without elevation
+  (verified: Access is denied), so the startup task makes registration
+  elevated; its own run level stays `LeastPrivilege`. Unverified: that WSL
+  started this way at boot is the same instance the later logon uses (compare
+  `/proc/sys/kernel/random/boot_id` from both), and that `systemctl --user`
+  works there (linger should start the user manager at boot).
 - Session triggers are `SessionStateChangeTrigger`s for the installing user
   (`SESSION_STATES`); resume and event rules are `EventTrigger`s whose
   subscription is an event-log `QueryList` built with ElementTree (escaping).
@@ -45,19 +53,11 @@
 
 ## Not provided, on purpose
 
-- **Sign-in:** `windows-logon.target` comes from Task Scheduler's logon
-  trigger; `default.target` also runs whenever WSL starts.
 - **Sign-out and shutdown:** they end WSL, which shuts systemd down normally
   (observed: units stopped in order when WSL was terminated at sign-out), so
   `ExecStop=` covers them; a Windows task racing the teardown would not.
 - **Suspend:** Task Scheduler has no pre-sleep trigger; a task fired by the
   sleep event runs only after wake.
-- **Startup before sign-in:** not supported yet; WSL runs from logon. It
-  needs an S4U task ("run whether user is logged on or not", no stored
-  password), and registering one is refused without elevation (verified). The
-  open question, for an elevated spike, is whether WSL started that way is
-  the same instance the user's logon later uses (compare
-  `/proc/sys/kernel/random/boot_id`) and whether `systemctl --user` works in it.
 - **Schedules:** systemd timers.
 
 ## Keep-alive and update tasks
@@ -73,7 +73,8 @@
   triggers of its own. Two tasks rather than one: a single task would stay
   running because of the keep-alive, so its wake trigger and the update would
   be skipped, and the keep-alive would run elevated.
-- All tasks use `InteractiveToken` ("Run only when user is logged on").
+- All tasks except startup use `InteractiveToken` ("Run only when user is
+  logged on"), so they run in the user's desktop session.
 
 ## PowerShell from WSL
 
@@ -83,7 +84,7 @@
   code all work. The command line stays small however many tasks there are
   (Windows' limit is 32767 characters). `-Command -` would run stdin line by
   line, which breaks multi-line constructs.
-- Elevated runs (only when the update task is involved) write the script to
+- Elevated runs (only when the startup or update task is involved) write the script to
   `%TEMP%` (embedded as base64 in the stdin script, since an elevated process
   cannot read the caller's stdin), start it with `Start-Process -Verb RunAs
   -File` (one UAC prompt), delete it, and report failure through a second temp
@@ -135,6 +136,8 @@
 
 ## Not yet verified on the real system
 
-- Elevated registration and unregistration in this design (one UAC prompt).
+- Elevated registration and unregistration in this design (one UAC prompt),
+  including registering the S4U startup task.
+- The startup task at a real boot (see Startup above).
 - The lock, unlock, logon, connect/disconnect, idle, and resume tasks firing
   live, and a rule on a log that needs admin rights (Security).

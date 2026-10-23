@@ -23,12 +23,8 @@ CONFIG_FILE = Path(__file__).resolve().parent / "config.toml"
 POWERSHELL_WINDOWS = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
 
 # Built-in triggers; each becomes a Windows task and windows-<trigger>.target.
-# TODO: an "at startup" (before sign-in) trigger needs a task that runs
-# whether or not the user is logged on (S4U), which only an administrator can
-# register (verified: Access is denied otherwise). Still to verify with an
-# elevated spike: that WSL started by such a task is the same instance the
-# user's later logon uses, and that `systemctl --user` works there.
 TRIGGERS = (
+    "startup",
     "logon",
     "lock",
     "unlock",

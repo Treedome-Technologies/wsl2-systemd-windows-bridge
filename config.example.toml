@@ -6,6 +6,7 @@
 # Windows triggers. Each enabled trigger gets a Windows task that starts
 # windows-<trigger>.target in WSL; a disabled one gets neither.
 [triggers]
+startup = true             # Windows started, before anyone signs in (one UAC prompt at install/uninstall)
 logon = true               # you sign in to Windows
 lock = true                # workstation locked
 unlock = true              # workstation unlocked

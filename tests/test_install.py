@@ -250,13 +250,13 @@ class InstallTest(unittest.TestCase):
         install.uninstall()
         self.assertEqual(self.powershell_calls(fake), [])
 
-    def test_without_update_nothing_is_elevated(self):
+    def test_without_update_or_startup_nothing_is_elevated(self):
         """
-        test_without_update_nothing_is_elevated
+        test_without_update_or_startup_nothing_is_elevated
 
-        update = false registers everything without UAC.
+        With update off and no startup trigger, everything registers without UAC.
         """
-        fake = self.use(FakeRun(), update=False)
+        fake = self.use(FakeRun(), update=False, triggers=settings.TRIGGERS[1:])
         install.install()
         register = self.powershell_calls(fake)[-1]
         self.assertFalse(register[1])
@@ -264,6 +264,18 @@ class InstallTest(unittest.TestCase):
         fake.calls.clear()
         install.uninstall()
         self.assertFalse(fake.calls[0][1])
+
+    def test_startup_trigger_alone_needs_elevation(self):
+        """
+        test_startup_trigger_alone_needs_elevation
+
+        Only an administrator can register a task that runs without a
+        logged-on user, so startup elevates registration even without update.
+        """
+        fake = self.use(FakeRun(), update=False, keepalive=False, triggers=("startup",))
+        install.install()
+        self.assertTrue(self.powershell_calls(fake)[-1][1])
+        self.assertTrue(json.loads(install.STATE_FILE.read_text())["tasks"]["elevated"])
 
     def test_existing_task_stops_install_before_anything_changes(self):
         """
@@ -495,6 +507,20 @@ class TaskDefinitionTest(unittest.TestCase):
         self.assertIsNone(tasks["windows-lock"][1].find("t:Settings/t:IdleSettings", NS))
         subscription = tasks["windows-resume"][1].findtext("t:Triggers/t:EventTrigger/t:Subscription", namespaces=NS)
         self.assertEqual(subscription, install.event_subscription("System", install.WAKE_QUERY))
+
+    def test_startup_task_runs_at_boot_without_a_logged_on_user(self):
+        """
+        test_startup_task_runs_at_boot_without_a_logged_on_user
+
+        A boot trigger, S4U (no stored password, runs whether or not the user
+        is logged on), normal privileges, and registered elevated.
+        """
+        elevated, task = self.tasks()["windows-startup"]
+        self.assertTrue(elevated)
+        self.assertEqual(self.triggers(task), ["BootTrigger"])
+        self.assertEqual(task.findtext("t:Principals/t:Principal/t:LogonType", namespaces=NS), "S4U")
+        self.assertEqual(task.findtext("t:Principals/t:Principal/t:RunLevel", namespaces=NS), "LeastPrivilege")
+        self.assertIn("windows-startup.target", task.findtext("t:Actions/t:Exec/t:Arguments", namespaces=NS))
 
     def test_event_rule_task_and_query(self):
         """
