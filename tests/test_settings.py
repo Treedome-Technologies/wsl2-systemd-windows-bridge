@@ -59,7 +59,7 @@ class SettingsTest(unittest.TestCase):
         A missing config.toml gives every event and both tasks.
         """
         config = settings.load(self.path)
-        self.assertEqual(config.events, settings.EVENTS)
+        self.assertEqual(config.events, ("lock", "unlock", "suspend", "resume"))
         self.assertEqual(
             (config.tasks, config.folder, config.distro, config.start_task_name, config.update, config.update_task_name),
             (True, "\\wsl2-windows-events\\", "", "Start WSL2", True, "Update WSL2"),
@@ -80,8 +80,8 @@ class SettingsTest(unittest.TestCase):
 
         Disabled events drop out (order kept); unset task keys keep defaults.
         """
-        config = self.load("[events]\nlock = false\nshutdown = false\n[tasks]\nfolder = '\\Custom\\'\nupdate = false\n")
-        self.assertEqual(config.events, ("logon", "logoff", "unlock", "suspend", "resume"))
+        config = self.load("[events]\nlock = false\nresume = false\n[tasks]\nfolder = '\\Custom\\'\nupdate = false\n")
+        self.assertEqual(config.events, ("unlock", "suspend"))
         self.assertEqual((config.folder, config.update, config.start_task_name), ("\\Custom\\", False, "Start WSL2"))
 
     def test_root_folder_and_a_distro_are_accepted(self):
@@ -103,6 +103,8 @@ class SettingsTest(unittest.TestCase):
             "colour = 1\n",
             "events = 5\n",
             "[events]\nwake = true\n",
+            "[events]\nlogon = true\n",
+            "[events]\nshutdown = true\n",
             "[events]\nlock = 'no'\n",
             "[tasks]\nenabeld = true\n",
             "[tasks]\nupdate = 1\n",

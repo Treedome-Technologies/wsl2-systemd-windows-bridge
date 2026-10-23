@@ -8,16 +8,15 @@ that start WSL at logon and on wake and keep it running.
 
 | Target | Started when |
 |---|---|
-| `windows-logon.target` | a user logs on to the session (switch user, remote reconnect) |
-| `windows-logoff.target` | the session is logging off |
 | `windows-lock.target` | the workstation is locked |
 | `windows-unlock.target` | the workstation is unlocked |
 | `windows-suspend.target` | Windows is going to sleep |
 | `windows-resume.target` | Windows wakes from sleep |
-| `windows-shutdown.target` | Windows is shutting down (best effort) |
 
-For the first Windows logon and for WSL starting, use `default.target`: they
-happen before this service is running.
+For Windows sign-in, use `default.target`: the scheduled task starts WSL at
+logon. For sign-out and shutdown, use systemd's own stopping (for example
+`ExecStop=` on a running service): both end WSL, which shuts systemd down
+normally.
 
 ## Requirements
 

@@ -6,13 +6,10 @@
 # Windows events to publish. A disabled event's target is not installed and
 # the bridge ignores the event.
 [events]
-logon = true
-logoff = true
 lock = true
 unlock = true
 suspend = true
 resume = true
-shutdown = true
 
 # Windows Task Scheduler tasks that start WSL at logon and on wake and keep it
 # running, so the bridge (and every other user service) is up.

@@ -8,13 +8,10 @@ this tool knowing about it. A PowerShell script, run over WSL interop,
 subscribes to the .NET SystemEvents and prints one event name per line; each
 name starts windows-<name>.target.
 
-  logon     a user logged on to the session (switch user, remote reconnect)
-  logoff    the session is logging off
   lock      the workstation was locked
   unlock    the workstation was unlocked
   suspend   Windows is going to sleep
   resume    Windows woke from sleep
-  shutdown  Windows is shutting down (best effort; WSL may already be stopping)
 
 Events disabled in config.toml are skipped.
 
@@ -47,19 +44,12 @@ public static class WindowsEvents {
     static void Emit(string name) { Console.Out.WriteLine(name); Console.Out.Flush(); }
     public static void Start() {
         SystemEvents.SessionSwitch += (sender, e) => {
-            switch (e.Reason) {
-                case SessionSwitchReason.SessionLogon: Emit("logon"); break;
-                case SessionSwitchReason.SessionLogoff: Emit("logoff"); break;
-                case SessionSwitchReason.SessionLock: Emit("lock"); break;
-                case SessionSwitchReason.SessionUnlock: Emit("unlock"); break;
-            }
+            if (e.Reason == SessionSwitchReason.SessionLock) Emit("lock");
+            else if (e.Reason == SessionSwitchReason.SessionUnlock) Emit("unlock");
         };
         SystemEvents.PowerModeChanged += (sender, e) => {
             if (e.Mode == PowerModes.Suspend) Emit("suspend");
             else if (e.Mode == PowerModes.Resume) Emit("resume");
-        };
-        SystemEvents.SessionEnding += (sender, e) => {
-            if (e.Reason == SessionEndReasons.SystemShutdown) Emit("shutdown");
         };
     }
 }

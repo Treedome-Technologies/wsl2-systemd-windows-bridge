@@ -22,7 +22,7 @@ CONFIG_FILE = Path(__file__).resolve().parent / "config.toml"
 # Windows PowerShell's standard location; see powershell() for the WSL path.
 POWERSHELL_WINDOWS = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
 
-EVENTS = ("logon", "logoff", "lock", "unlock", "suspend", "resume", "shutdown")
+EVENTS = ("lock", "unlock", "suspend", "resume")
 
 TASK_DEFAULTS = {
     "enabled": True,

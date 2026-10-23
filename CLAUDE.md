@@ -66,12 +66,14 @@
   session 1, the same as `explorer.exe` (verified, with WSL started from the
   logged-on session). The tasks use `InteractiveToken` ("Run only when user is
   logged on") so WSL is started in that session.
-- **logon.** `SessionLogon` fires only for logons after the bridge is running
-  (switch user, remote reconnect). The first logon starts WSL itself, so
-  consumers use `default.target` for it.
-- **shutdown.** Raised from `SessionEnding` with reason `SystemShutdown`.
-  Windows gives apps a few seconds and the WSL VM may already be stopping, so
-  consumers cannot rely on it.
+- **No logon, logoff, or shutdown events.** The bridge runs inside the user's
+  own session, so it starts after that session's sign-in and is ended by its
+  sign-out (observed: on sign-out WSL stopped the bridge with no `logoff`
+  line, and after sign-in a new WSL boot started it). Shutdown has the same
+  race. The existing mechanisms cover them reliably instead: `default.target`
+  runs when the start task launches WSL at logon, and terminating WSL shuts
+  systemd down normally (observed: units stopped in order at sign-out), so
+  `ExecStop=` and shutdown ordering apply.
 - **Interop under systemd.** Works here (a `systemd-run --user` transient unit
   ran `powershell.exe`). If it breaks, check that
   `/proc/sys/fs/binfmt_misc/WSLInterop` exists; `systemd-binfmt` can replace it.
