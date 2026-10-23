@@ -6,7 +6,10 @@
   event rule (plus the keep-alive and update tasks), links the targets, turns
   on linger, and reverses all of it on uninstall.
 - `settings.py` — loads the optional `config.toml` and fills in defaults
-  (everything enabled); `TRIGGERS`, `Rule`, and `powershell()`.
+  (everything enabled); `TRIGGERS`, `Rule`, and `powershell()`. Every parsed
+  value is validated and any unknown key is an error; messages name the file,
+  the setting, what is allowed, and the value found. Each pattern is paired
+  with its description so the two cannot drift apart.
 - `units/` — one `windows-<trigger>.target` per built-in trigger. Targets hold
   nothing but a description; consumers attach with `WantedBy=`.
 - `generated/` — rule targets written by install (`windows-event-<name>.target`).
@@ -130,8 +133,9 @@
 ## Tests
 
 - `test_settings.py` — defaults without a file, the example matching the
-  defaults, partial overrides, event rules, and invalid values; `powershell()`
-  with `wslpath` faked.
+  defaults, partial overrides, event rules, invalid values (every key, types,
+  formats, event ID range, blank query), and the content of error messages;
+  `powershell()` with `wslpath` faked.
 - `test_install.py` — install/uninstall command sequences against a fake that
   reads every PowerShell script from stdin (decoding elevated inner scripts):
   full install and reversal with a rule, disabled triggers, nothing enabled,

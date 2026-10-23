@@ -46,11 +46,17 @@ TASK_DEFAULTS = {
 RULE_KEYS = {"name", "log", "source", "id", "query"}
 
 # Values end up in PowerShell single-quoted strings, task arguments, and XML,
-# so quotes, backslashes, and markup characters are kept out of them.
-NAME_PATTERN = re.compile(r"[^\\'\"<>&]+")
-FOLDER_PATTERN = re.compile(r"\\([^\\'\"<>&]+\\)?")
-DISTRO_PATTERN = re.compile(r"[A-Za-z0-9._-]*")
-RULE_NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]*")
+# so quotes, backslashes, and markup characters are kept out of them. Each
+# pattern comes with the description used in error messages.
+FOLDER = (re.compile(r"\\([^\\'\"<>&]+\\)?"), r"'\' or one folder like '\Custom\'")
+DISTRO = (re.compile(r"[A-Za-z0-9._-]*"), "a WSL distro name (letters, digits, '.', '_', '-')")
+RULE_NAME = (re.compile(r"[a-z0-9][a-z0-9-]*"), "lowercase letters, digits, and hyphens")
+LOG = (re.compile(r"[^\\'\"<>&]+"), "an event log name without quotes, backslashes, or <>&")
+SOURCE = (re.compile(r"[^'\"<>&]+"), "an event source without quotes or <>&")
+QUERY = (re.compile(r"(?s).*\S.*"), "a non-empty XPath query")
+BOOL = (None, "true or false")
+
+EVENT_ID_MAX = 65535
 
 ######################################################################################
 #                                Functions / Classes                                 #
@@ -133,7 +139,7 @@ def powershell():
     return result.stdout.strip()
 
 
-def check(value, kind, key, pattern=None):
+def check(value, kind, key, rule):
     """
     check
 
@@ -141,17 +147,35 @@ def check(value, kind, key, pattern=None):
 
     Args:
         value (object): The value.
-        kind (type): bool, int, or str.
+        kind (type): bool or str.
         key (str): Setting name for messages.
-        pattern (re.Pattern): Full-match pattern for strings, if any.
+        rule (tuple): (full-match pattern or None, description of what is allowed).
 
     Returns:
         object: The value.
     """
-    # bool is a subclass of int; an int setting must not accept true/false.
-    wrong_type = not isinstance(value, kind) or (kind is int and isinstance(value, bool))
-    if wrong_type or (pattern and not pattern.fullmatch(value)):
-        raise SettingsError(f"invalid value for {key}: {value!r}")
+    pattern, expected = rule
+    if not isinstance(value, kind) or (pattern and not pattern.fullmatch(value)):
+        raise SettingsError(f"{key} must be {expected}, got {value!r}")
+    return value
+
+
+def check_event_id(value, key):
+    """
+    check_event_id
+
+    Checks an event ID: a whole number in Windows' 16-bit event ID range.
+
+    Args:
+        value (object): The value.
+        key (str): Setting name for messages.
+
+    Returns:
+        int: The value.
+    """
+    # bool is a subclass of int; true/false must not pass as an ID.
+    if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= EVENT_ID_MAX:
+        raise SettingsError(f"{key} must be a whole number from 0 to {EVENT_ID_MAX}, got {value!r}")
     return value
 
 
@@ -171,9 +195,10 @@ def check_table(values, name, known):
     """
     if not isinstance(values, dict):
         raise SettingsError(f"[{name}] must be a table")
-    unknown = values.keys() - known
+    unknown = sorted(values.keys() - known)
     if unknown:
-        raise SettingsError(f"unknown settings in [{name}]: {', '.join(sorted(unknown))}")
+        plural = "s" if len(unknown) > 1 else ""
+        raise SettingsError(f"unknown setting{plural} in [{name}]: {', '.join(unknown)}")
     return values
 
 
@@ -196,20 +221,14 @@ def load_rule(values, index):
     for key in ("name", "log"):
         if key not in values:
             raise SettingsError(f"{where} needs a {key}")
-    query = check(values.get("query", ""), str, f"{where}.query")
-    source = check(values.get("source", ""), str, f"{where}.source", re.compile(r"[^'\"<>&]*"))
-    event_id = values.get("id")
-    if event_id is not None:
-        check(event_id, int, f"{where}.id")
+    name = check(values["name"], str, f"{where}.name", RULE_NAME)
+    log_name = check(values["log"], str, f"{where}.log", LOG)
+    query = check(values["query"], str, f"{where}.query", QUERY) if "query" in values else ""
+    source = check(values["source"], str, f"{where}.source", SOURCE) if "source" in values else ""
+    event_id = check_event_id(values["id"], f"{where}.id") if "id" in values else None
     if bool(query) == bool(source or event_id is not None):
         raise SettingsError(f"{where} needs either a query, or a source and/or id")
-    return Rule(
-        name=check(values["name"], str, f"{where}.name", RULE_NAME_PATTERN),
-        log=check(values["log"], str, f"{where}.log", NAME_PATTERN),
-        source=source,
-        id=event_id,
-        query=query,
-    )
+    return Rule(name=name, log=log_name, source=source, id=event_id, query=query)
 
 
 def load(path=CONFIG_FILE):
@@ -228,25 +247,43 @@ def load(path=CONFIG_FILE):
         data = tomllib.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     except (OSError, tomllib.TOMLDecodeError) as exc:
         raise SettingsError(f"cannot read {path}: {exc}") from exc
+    try:
+        return parse(data)
+    except SettingsError as exc:
+        raise SettingsError(f"{path}: {exc}") from None
 
+
+def parse(data):
+    """
+    parse
+
+    Validates parsed config.toml data and applies the defaults. Every value
+    is checked, and any unknown key is an error.
+
+    Args:
+        data (dict): The parsed TOML document.
+
+    Returns:
+        Settings: The effective configuration.
+    """
     check_table(data, "top level", {"triggers", "tasks", "event_rule"})
     triggers = check_table(data.get("triggers", {}), "triggers", set(TRIGGERS))
+    enabled = tuple(trigger for trigger in TRIGGERS if check(triggers.get(trigger, True), bool, f"triggers.{trigger}", BOOL))
+
     tasks = {**TASK_DEFAULTS, **check_table(data.get("tasks", {}), "tasks", set(TASK_DEFAULTS))}
+    folder = check(tasks["folder"], str, "tasks.folder", FOLDER)
+    distro = check(tasks["distro"], str, "tasks.distro", DISTRO)
+    keepalive = check(tasks["keepalive"], bool, "tasks.keepalive", BOOL)
+    update = check(tasks["update"], bool, "tasks.update", BOOL)
+    if update and not keepalive:
+        raise SettingsError("tasks.update needs tasks.keepalive: the update task starts the keep-alive task")
+
     rule_tables = data.get("event_rule", [])
     if not isinstance(rule_tables, list):
         raise SettingsError("event_rule must be an array of tables ([[event_rule]])")
     rules = tuple(load_rule(values, index) for index, values in enumerate(rule_tables))
-
     names = [rule.name for rule in rules]
     if len(names) != len(set(names)):
         raise SettingsError("event_rule names must be unique")
-    if tasks["update"] and not tasks["keepalive"]:
-        raise SettingsError("tasks.update needs tasks.keepalive: the update task starts the keep-alive task")
-    return Settings(
-        triggers=tuple(trigger for trigger in TRIGGERS if check(triggers.get(trigger, True), bool, f"triggers.{trigger}")),
-        rules=rules,
-        folder=check(tasks["folder"], str, "tasks.folder", FOLDER_PATTERN),
-        distro=check(tasks["distro"], str, "tasks.distro", DISTRO_PATTERN),
-        keepalive=check(tasks["keepalive"], bool, "tasks.keepalive"),
-        update=check(tasks["update"], bool, "tasks.update"),
-    )
+
+    return Settings(triggers=enabled, rules=rules, folder=folder, distro=distro, keepalive=keepalive, update=update)

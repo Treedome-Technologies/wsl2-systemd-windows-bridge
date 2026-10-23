@@ -137,31 +137,57 @@ class SettingsTest(unittest.TestCase):
         for text in (
             "colour = 1\n",
             "triggers = 5\n",
-            "[events]\nlock = true\n",
-            "[triggers]\nsuspend = true\n",
+            "[trigger]\nlock = true\n",
+            "[triggers]\nlok = true\n",
             "[triggers]\nlock = 'no'\n",
-            "[tasks]\nenabled = true\n",
+            "[tasks]\nfoldr = '\\x\\'\n",
             "[tasks]\nupdate = 1\n",
+            "[tasks]\nupdate = 'yes'\n",
+            "[tasks]\nkeepalive = 'no'\n",
             "[tasks]\nfolder = 'Custom'\n",
             "[tasks]\nfolder = '\\a\\b\\'\n",
-            "[tasks]\nstart_task_name = 'Start WSL2'\n",
-            "[tasks]\nupdate_task_name = 'Update WSL2'\n",
+            "[tasks]\nfolder = 5\n",
             "[tasks]\ndistro = 'my distro'\n",
             "[tasks]\nkeepalive = false\n",
             "event_rule = 5\n",
+            "event_rule = [5]\n",
             "[[event_rule]]\nlog = 'System'\nid = 1\n",
             "[[event_rule]]\nname = 'r'\nid = 1\n",
             rule,
             rule + "id = 1\nquery = '*'\n",
             rule + "id = true\n",
+            rule + "id = -1\n",
+            rule + "id = 65536\n",
+            rule + "id = '1'\n",
+            rule + "query = '   '\n",
             rule + "source = \"it's\"\n",
             rule + "colour = 1\nid = 1\n",
             "[[event_rule]]\nname = 'Bad Name'\nlog = 'System'\nid = 1\n",
+            "[[event_rule]]\nname = 'r'\nlog = 5\nid = 1\n",
             rule + "id = 1\n" + rule + "id = 2\n",
             "not toml\n",
         ):
             with self.subTest(text=text), self.assertRaises(settings.SettingsError):
                 self.load(text)
+
+    def test_errors_name_the_file_the_setting_and_what_is_expected(self):
+        """
+        test_errors_name_the_file_the_setting_and_what_is_expected
+
+        A bad value's message says where it is, what was found, and what is
+        allowed; a wrongly typed update is reported as itself.
+        """
+        cases = (
+            ("[tasks]\nfolder = 'Custom'\n", r"tasks\.folder must be .*'\\Custom\\'.*got 'Custom'"),
+            ("[tasks]\nupdate = 'yes'\n", r"tasks\.update must be true or false, got 'yes'"),
+            ("[triggers]\nlok = true\n", r"unknown setting in \[triggers\]: lok"),
+            ("[[event_rule]]\nname = 'r'\nlog = 'System'\nid = 70000\n",
+             r"event_rule #1\.id must be a whole number from 0 to 65535, got 70000"),
+        )
+        for text, message in cases:
+            with self.subTest(text=text), self.assertRaisesRegex(settings.SettingsError, message) as raised:
+                self.load(text)
+            self.assertTrue(str(raised.exception).startswith(f"{self.path}: "))
 
 
 class PowershellTest(unittest.TestCase):
