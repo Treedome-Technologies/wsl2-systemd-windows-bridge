@@ -1,7 +1,7 @@
 """
-test_install
+test_setup_bridge
 
-Tests for install.py. subprocess.run is replaced by a fake that records
+Tests for setup-bridge.py. subprocess.run is replaced by a fake that records
 systemctl/loginctl commands and reads each PowerShell script from stdin
 (decoding the inner script of an elevated run), so nothing touches the real
 user systemd instance, linger, or Task Scheduler. The unit files are checked
@@ -11,6 +11,7 @@ with systemd-analyze when it is installed.
 import base64
 import contextlib
 import dataclasses
+import importlib.util
 import io
 import json
 import re
@@ -24,10 +25,14 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_DIR))
 
-import install  # noqa: E402
 import settings  # noqa: E402
+
+SPEC = importlib.util.spec_from_file_location("setup_bridge", PROJECT_DIR / "setup-bridge.py")
+setup_bridge = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(setup_bridge)
 
 ######################################################################################
 #                                      Globals                                       #
@@ -37,7 +42,7 @@ DEFAULTS = settings.load(Path("/nonexistent/config.toml"))
 RULE = settings.Rule(name="ps-start", log="Windows PowerShell", source="", id=400, query="")
 USER = "PC\\user"
 FAKE_POWERSHELL = "/fake/powershell.exe"
-NS = {"t": install.TASK_NS}
+NS = {"t": setup_bridge.TASK_NS}
 TARGETS = [f"windows-{trigger}.target" for trigger in settings.TRIGGERS]
 
 ######################################################################################
@@ -128,7 +133,7 @@ class InstallTest(unittest.TestCase):
     """
     InstallTest
 
-    install.py against a FakeRun, with STATE_FILE and GENERATED_DIR in a temp folder.
+    setup-bridge.py against a FakeRun, with STATE_FILE and GENERATED_DIR in a temp folder.
     """
 
     def setUp(self):
@@ -141,7 +146,7 @@ class InstallTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
         for name, path in (("STATE_FILE", "install-state.json"), ("GENERATED_DIR", "generated")):
-            patcher = mock.patch.object(install, name, self.tmp / path)
+            patcher = mock.patch.object(setup_bridge, name, self.tmp / path)
             patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -160,9 +165,9 @@ class InstallTest(unittest.TestCase):
         """
         config = dataclasses.replace(DEFAULTS, **overrides)
         for patcher in (
-            mock.patch.object(install.subprocess, "run", fake),
-            mock.patch.object(install.settings, "load", return_value=config),
-            mock.patch.object(install.settings, "powershell", return_value=FAKE_POWERSHELL),
+            mock.patch.object(setup_bridge.subprocess, "run", fake),
+            mock.patch.object(setup_bridge.settings, "load", return_value=config),
+            mock.patch.object(setup_bridge.settings, "powershell", return_value=FAKE_POWERSHELL),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -191,13 +196,13 @@ class InstallTest(unittest.TestCase):
         uninstall reverses it and deletes the record and generated files.
         """
         fake = self.use(FakeRun(probe="no-folder\r\n"), rules=(RULE,))
-        self.assertEqual(install.install(), 0)
+        self.assertEqual(setup_bridge.install(), 0)
         rule_file = self.tmp / "generated" / "windows-event-ps-start.target"
         systemd = [call for call in fake.calls if call[0] != "powershell"]
         self.assertEqual(systemd, [
-            *(("systemctl", "--user", "link", str(install.UNIT_DIR / target)) for target in TARGETS),
+            *(("systemctl", "--user", "link", str(setup_bridge.UNIT_DIR / target)) for target in TARGETS),
             ("systemctl", "--user", "link", str(rule_file)),
-            ("loginctl", "show-user", install.getpass.getuser(), "--property=Linger", "--value"),
+            ("loginctl", "show-user", setup_bridge.getpass.getuser(), "--property=Linger", "--value"),
             ("loginctl", "enable-linger"),
         ])
         self.assertIn("Windows event rule ps-start", rule_file.read_text())
@@ -205,16 +210,16 @@ class InstallTest(unittest.TestCase):
         self.assertFalse(user[1] or probe[1])
         self.assertTrue(register[1])
         self.assertEqual(fake.calls[-1], register)
-        names = [install.TRIGGER_TASKS[trigger] for trigger in settings.TRIGGERS] + ["On Event ps-start", "Start WSL2", "Update WSL2"]
+        names = [setup_bridge.TRIGGER_TASKS[trigger] for trigger in settings.TRIGGERS] + ["On Event ps-start", "Start WSL2", "Update WSL2"]
         for name in names:
             self.assertIn(f"-TaskName '{name}'", register[2])
-        state = json.loads(install.STATE_FILE.read_text())
+        state = json.loads(setup_bridge.STATE_FILE.read_text())
         self.assertEqual(state["tasks"], {
             "folder": "\\wsl2-systemd-windows-bridge\\", "names": names, "elevated": True, "created_folder": True,
         })
 
         fake.calls.clear()
-        self.assertEqual(install.uninstall(), 0)
+        self.assertEqual(setup_bridge.uninstall(), 0)
         unregister = fake.calls[0]
         self.assertEqual(unregister[:2], ("powershell", True))
         self.assertLess(unregister[2].index("'Update WSL2'"), unregister[2].index("'On Logon'"))
@@ -223,7 +228,7 @@ class InstallTest(unittest.TestCase):
             fake.calls[1:],
             [("loginctl", "disable-linger"), *undo(TARGETS + ["windows-event-ps-start.target"])],
         )
-        self.assertFalse(install.STATE_FILE.exists())
+        self.assertFalse(setup_bridge.STATE_FILE.exists())
         self.assertFalse((self.tmp / "generated").exists())
 
     def test_disabled_triggers_are_neither_linked_nor_scheduled(self):
@@ -233,11 +238,11 @@ class InstallTest(unittest.TestCase):
         Only enabled triggers get a target and a task.
         """
         fake = self.use(FakeRun(), triggers=("lock", "unlock"), keepalive=False, update=False)
-        install.install()
+        setup_bridge.install()
         links = [call[-1] for call in fake.calls if call[:3] == ("systemctl", "--user", "link")]
-        self.assertEqual(links, [str(install.UNIT_DIR / "windows-lock.target"),
-                                 str(install.UNIT_DIR / "windows-unlock.target")])
-        self.assertEqual(json.loads(install.STATE_FILE.read_text())["tasks"]["names"], ["On Lock", "On Unlock"])
+        self.assertEqual(links, [str(setup_bridge.UNIT_DIR / "windows-lock.target"),
+                                 str(setup_bridge.UNIT_DIR / "windows-unlock.target")])
+        self.assertEqual(json.loads(setup_bridge.STATE_FILE.read_text())["tasks"]["names"], ["On Lock", "On Unlock"])
 
     def test_nothing_enabled_never_touches_windows(self):
         """
@@ -246,8 +251,8 @@ class InstallTest(unittest.TestCase):
         No triggers, no rules, and no keep-alive: no PowerShell call at all.
         """
         fake = self.use(FakeRun(), triggers=(), keepalive=False, update=False)
-        install.install()
-        install.uninstall()
+        setup_bridge.install()
+        setup_bridge.uninstall()
         self.assertEqual(self.powershell_calls(fake), [])
 
     def test_without_update_or_startup_nothing_is_elevated(self):
@@ -257,12 +262,12 @@ class InstallTest(unittest.TestCase):
         With update off and no startup trigger, everything registers without UAC.
         """
         fake = self.use(FakeRun(), update=False, triggers=settings.TRIGGERS[1:])
-        install.install()
+        setup_bridge.install()
         register = self.powershell_calls(fake)[-1]
         self.assertFalse(register[1])
         self.assertNotIn("Update WSL2", register[2])
         fake.calls.clear()
-        install.uninstall()
+        setup_bridge.uninstall()
         self.assertFalse(fake.calls[0][1])
 
     def test_startup_trigger_alone_needs_elevation(self):
@@ -273,9 +278,9 @@ class InstallTest(unittest.TestCase):
         logged-on user, so startup elevates registration even without update.
         """
         fake = self.use(FakeRun(), update=False, keepalive=False, triggers=("startup",))
-        install.install()
+        setup_bridge.install()
         self.assertTrue(self.powershell_calls(fake)[-1][1])
-        self.assertTrue(json.loads(install.STATE_FILE.read_text())["tasks"]["elevated"])
+        self.assertTrue(json.loads(setup_bridge.STATE_FILE.read_text())["tasks"]["elevated"])
 
     def test_existing_task_stops_install_before_anything_changes(self):
         """
@@ -284,11 +289,11 @@ class InstallTest(unittest.TestCase):
         A task with the same name is reported and nothing is installed.
         """
         fake = self.use(FakeRun(probe="exists:On Lock\r\n"))
-        with self.assertLogs(install.log, "ERROR") as logs:
-            self.assertEqual(install.install(), 1)
+        with self.assertLogs(setup_bridge.log, "ERROR") as logs:
+            self.assertEqual(setup_bridge.install(), 1)
         self.assertIn("On Lock", logs.output[0])
         self.assertEqual([call[0] for call in fake.calls], ["powershell", "powershell"])
-        self.assertFalse(install.STATE_FILE.exists())
+        self.assertFalse(setup_bridge.STATE_FILE.exists())
 
     def test_existing_folder_is_not_removed(self):
         """
@@ -297,9 +302,9 @@ class InstallTest(unittest.TestCase):
         A folder that existed before install is left on uninstall.
         """
         fake = self.use(FakeRun(probe=""))
-        install.install()
+        setup_bridge.install()
         fake.calls.clear()
-        install.uninstall()
+        setup_bridge.uninstall()
         self.assertNotIn("DeleteFolder", fake.calls[0][2])
 
     def test_second_install_is_refused(self):
@@ -309,10 +314,10 @@ class InstallTest(unittest.TestCase):
         Installing over an existing install record fails without running anything.
         """
         fake = self.use(FakeRun(), triggers=(), keepalive=False, update=False)
-        install.install()
+        setup_bridge.install()
         fake.calls.clear()
-        with self.assertLogs(install.log, "ERROR"):
-            self.assertEqual(install.install(), 1)
+        with self.assertLogs(setup_bridge.log, "ERROR"):
+            self.assertEqual(setup_bridge.install(), 1)
         self.assertEqual(fake.calls, [])
 
     def test_failed_registration_rolls_everything_back(self):
@@ -323,15 +328,15 @@ class InstallTest(unittest.TestCase):
         linger, targets, and generated files are undone and the record deleted.
         """
         fake = self.use(FakeRun(probe="no-folder", fail=(" -Xml ",)), rules=(RULE,))
-        with self.assertLogs(install.log, "ERROR"):
-            self.assertEqual(install.install(), 1)
+        with self.assertLogs(setup_bridge.log, "ERROR"):
+            self.assertEqual(setup_bridge.install(), 1)
         register = next(i for i, call in enumerate(fake.calls) if " -Xml " in str(call))
         self.assertIn("Unregister-ScheduledTask", fake.calls[register + 1][2])
         self.assertEqual(
             fake.calls[register + 2:],
             [("loginctl", "disable-linger"), *undo(TARGETS + ["windows-event-ps-start.target"])],
         )
-        self.assertFalse(install.STATE_FILE.exists())
+        self.assertFalse(setup_bridge.STATE_FILE.exists())
         self.assertFalse((self.tmp / "generated").exists())
 
     def test_failed_link_rolls_back_only_what_was_done(self):
@@ -341,8 +346,8 @@ class InstallTest(unittest.TestCase):
         A failing first link undoes just that target.
         """
         fake = self.use(FakeRun(fail=(("systemctl", "--user", "link"),)), keepalive=False, update=False)
-        with self.assertLogs(install.log, "ERROR"):
-            self.assertEqual(install.install(), 1)
+        with self.assertLogs(setup_bridge.log, "ERROR"):
+            self.assertEqual(setup_bridge.install(), 1)
         link = next(i for i, call in enumerate(fake.calls) if call[:3] == ("systemctl", "--user", "link"))
         self.assertEqual(fake.calls[link + 1:], undo(TARGETS[:1]))
 
@@ -353,14 +358,14 @@ class InstallTest(unittest.TestCase):
         An invalid config.toml, or no wslpath, fails install before anything runs.
         """
         for patch in (
-            mock.patch.object(install.settings, "load", side_effect=settings.SettingsError("bad")),
-            mock.patch.object(install.settings, "powershell", side_effect=settings.SettingsError("no wslpath")),
+            mock.patch.object(setup_bridge.settings, "load", side_effect=settings.SettingsError("bad")),
+            mock.patch.object(setup_bridge.settings, "powershell", side_effect=settings.SettingsError("no wslpath")),
         ):
             fake = self.use(FakeRun())
-            with self.subTest(patch=patch), patch, self.assertLogs(install.log, "ERROR"):
-                self.assertEqual(install.install(), 1)
+            with self.subTest(patch=patch), patch, self.assertLogs(setup_bridge.log, "ERROR"):
+                self.assertEqual(setup_bridge.install(), 1)
             self.assertEqual(fake.calls, [])
-            self.assertFalse(install.STATE_FILE.exists())
+            self.assertFalse(setup_bridge.STATE_FILE.exists())
 
     def test_linger_that_was_already_on_is_left_alone(self):
         """
@@ -369,8 +374,8 @@ class InstallTest(unittest.TestCase):
         Install does not enable linger and uninstall does not disable it.
         """
         fake = self.use(FakeRun(linger="yes"), triggers=(), keepalive=False, update=False)
-        install.install()
-        install.uninstall()
+        setup_bridge.install()
+        setup_bridge.uninstall()
         self.assertNotIn(("loginctl", "enable-linger"), fake.calls)
         self.assertNotIn(("loginctl", "disable-linger"), fake.calls)
 
@@ -381,8 +386,8 @@ class InstallTest(unittest.TestCase):
         No install record means nothing to undo.
         """
         fake = self.use(FakeRun())
-        with self.assertLogs(install.log, "WARNING"):
-            self.assertEqual(install.uninstall(), 0)
+        with self.assertLogs(setup_bridge.log, "WARNING"):
+            self.assertEqual(setup_bridge.uninstall(), 0)
         self.assertEqual(fake.calls, [])
 
     def test_unreadable_record_is_reported(self):
@@ -392,9 +397,9 @@ class InstallTest(unittest.TestCase):
         A corrupt install record fails uninstall without running anything.
         """
         fake = self.use(FakeRun())
-        install.STATE_FILE.write_text("{not json")
-        with self.assertLogs(install.log, "ERROR"):
-            self.assertEqual(install.uninstall(), 1)
+        setup_bridge.STATE_FILE.write_text("{not json")
+        with self.assertLogs(setup_bridge.log, "ERROR"):
+            self.assertEqual(setup_bridge.uninstall(), 1)
         self.assertEqual(fake.calls, [])
 
     def test_main_without_arguments_prints_help(self):
@@ -404,8 +409,8 @@ class InstallTest(unittest.TestCase):
         No arguments prints usage and returns 1.
         """
         out = io.StringIO()
-        with mock.patch.object(sys, "argv", ["install.py"]), contextlib.redirect_stdout(out):
-            self.assertEqual(install.main(), 1)
+        with mock.patch.object(sys, "argv", ["setup-bridge.py"]), contextlib.redirect_stdout(out):
+            self.assertEqual(setup_bridge.main(), 1)
         self.assertIn("usage:", out.getvalue())
 
     def test_main_dispatches_the_action(self):
@@ -415,12 +420,12 @@ class InstallTest(unittest.TestCase):
         `install` and `uninstall` run the matching function.
         """
         self.use(FakeRun(), triggers=(), keepalive=False, update=False)
-        with mock.patch.object(sys, "argv", ["install.py", "install"]):
-            self.assertEqual(install.main(), 0)
-        self.assertTrue(install.STATE_FILE.exists())
-        with mock.patch.object(sys, "argv", ["install.py", "uninstall"]):
-            self.assertEqual(install.main(), 0)
-        self.assertFalse(install.STATE_FILE.exists())
+        with mock.patch.object(sys, "argv", ["setup-bridge.py", "install"]):
+            self.assertEqual(setup_bridge.main(), 0)
+        self.assertTrue(setup_bridge.STATE_FILE.exists())
+        with mock.patch.object(sys, "argv", ["setup-bridge.py", "uninstall"]):
+            self.assertEqual(setup_bridge.main(), 0)
+        self.assertFalse(setup_bridge.STATE_FILE.exists())
 
 
 class TaskDefinitionTest(unittest.TestCase):
@@ -443,7 +448,7 @@ class TaskDefinitionTest(unittest.TestCase):
             dict: Task name -> (elevated, parsed XML root).
         """
         config = dataclasses.replace(DEFAULTS, **overrides)
-        return {name: (elevated, ET.fromstring(xml)) for name, elevated, xml in install.windows_tasks(config, USER)}
+        return {name: (elevated, ET.fromstring(xml)) for name, elevated, xml in setup_bridge.windows_tasks(config, USER)}
 
     def triggers(self, task):
         """
@@ -468,8 +473,8 @@ class TaskDefinitionTest(unittest.TestCase):
         the matching state change.
         """
         tasks = self.tasks()
-        for trigger, state in install.SESSION_STATES.items():
-            task = tasks[install.TRIGGER_TASKS[trigger]][1]
+        for trigger, state in setup_bridge.SESSION_STATES.items():
+            task = tasks[setup_bridge.TRIGGER_TASKS[trigger]][1]
             self.assertEqual(task.findtext("t:Triggers/t:SessionStateChangeTrigger/t:StateChange", namespaces=NS), state)
             self.assertEqual(task.findtext("t:Triggers/t:SessionStateChangeTrigger/t:UserId", namespaces=NS), USER)
 
@@ -486,10 +491,10 @@ class TaskDefinitionTest(unittest.TestCase):
         self.assertEqual(task.findtext("t:Principals/t:Principal/t:LogonType", namespaces=NS), "InteractiveToken")
         self.assertEqual(task.findtext("t:Settings/t:MultipleInstancesPolicy", namespaces=NS), "Queue")
         self.assertEqual(task.findtext("t:Settings/t:ExecutionTimeLimit", namespaces=NS), "PT5M")
-        self.assertEqual(task.findtext("t:Actions/t:Exec/t:Command", namespaces=NS), install.CONHOST)
+        self.assertEqual(task.findtext("t:Actions/t:Exec/t:Command", namespaces=NS), setup_bridge.CONHOST)
         self.assertEqual(
             task.findtext("t:Actions/t:Exec/t:Arguments", namespaces=NS),
-            f"--headless {install.WSL} -d Ubuntu --exec systemctl --user start --no-block windows-lock.target",
+            f"--headless {setup_bridge.WSL} -d Ubuntu --exec systemctl --user start --no-block windows-lock.target",
         )
 
     def test_logon_idle_and_resume_triggers(self):
@@ -506,7 +511,7 @@ class TaskDefinitionTest(unittest.TestCase):
         self.assertEqual(idle.findtext("t:Settings/t:IdleSettings/t:StopOnIdleEnd", namespaces=NS), "false")
         self.assertIsNone(tasks["On Lock"][1].find("t:Settings/t:IdleSettings", NS))
         subscription = tasks["On Resume"][1].findtext("t:Triggers/t:EventTrigger/t:Subscription", namespaces=NS)
-        self.assertEqual(subscription, install.event_subscription("System", install.WAKE_QUERY))
+        self.assertEqual(subscription, setup_bridge.event_subscription("System", setup_bridge.WAKE_QUERY))
 
     def test_startup_task_runs_at_boot_without_a_logged_on_user(self):
         """
@@ -539,7 +544,7 @@ class TaskDefinitionTest(unittest.TestCase):
             (dataclasses.replace(RULE, source="Src"), "*[System[Provider[@Name='Src'] and EventID=400]]"),
             (dataclasses.replace(RULE, id=None, query="*[System[Level=2]]"), "*[System[Level=2]]"),
         ):
-            self.assertEqual(install.rule_query(rule), query)
+            self.assertEqual(setup_bridge.rule_query(rule), query)
 
     def test_update_task_updates_then_starts_the_start_task(self):
         """
@@ -556,8 +561,8 @@ class TaskDefinitionTest(unittest.TestCase):
         actions = [(a.findtext("t:Command", namespaces=NS), a.findtext("t:Arguments", namespaces=NS))
                    for a in task.findall("t:Actions/t:Exec", NS)]
         self.assertEqual(actions, [
-            (install.WSL, "--update"),
-            (install.SCHTASKS, '/run /tn "\\wsl2-systemd-windows-bridge\\Start WSL2"'),
+            (setup_bridge.WSL, "--update"),
+            (setup_bridge.SCHTASKS, '/run /tn "\\wsl2-systemd-windows-bridge\\Start WSL2"'),
         ])
 
     def test_start_task_keeps_wsl_running(self):
@@ -574,7 +579,7 @@ class TaskDefinitionTest(unittest.TestCase):
         self.assertEqual(task.findtext("t:Settings/t:ExecutionTimeLimit", namespaces=NS), "PT0S")
         self.assertEqual(
             task.findtext("t:Actions/t:Exec/t:Arguments", namespaces=NS),
-            f"--headless {install.WSL} --exec /usr/bin/sleep infinity",
+            f"--headless {setup_bridge.WSL} --exec /usr/bin/sleep infinity",
         )
         without_update = self.tasks(update=False)
         self.assertNotIn("Update WSL2", without_update)
@@ -587,7 +592,7 @@ class TaskDefinitionTest(unittest.TestCase):
         keepalive = false drops the start and update tasks.
         """
         names = list(self.tasks(keepalive=False, update=False))
-        self.assertEqual(names, [install.TRIGGER_TASKS[trigger] for trigger in settings.TRIGGERS])
+        self.assertEqual(names, [setup_bridge.TRIGGER_TASKS[trigger] for trigger in settings.TRIGGERS])
 
     def test_task_names_read_like_windows_tasks(self):
         """
@@ -596,7 +601,7 @@ class TaskDefinitionTest(unittest.TestCase):
         Title Case names in Task Scheduler's own "On ..." trigger wording, one
         per trigger; the keep-alive tasks have fixed names.
         """
-        self.assertEqual(install.TRIGGER_TASKS, {
+        self.assertEqual(setup_bridge.TRIGGER_TASKS, {
             "startup": "On Startup",
             "logon": "On Logon",
             "lock": "On Lock",
@@ -608,8 +613,8 @@ class TaskDefinitionTest(unittest.TestCase):
             "idle": "On Idle",
             "resume": "On Resume",
         })
-        self.assertEqual(list(install.TRIGGER_TASKS), list(settings.TRIGGERS))
-        self.assertEqual((install.START_TASK, install.UPDATE_TASK), ("Start WSL2", "Update WSL2"))
+        self.assertEqual(list(setup_bridge.TRIGGER_TASKS), list(settings.TRIGGERS))
+        self.assertEqual((setup_bridge.START_TASK, setup_bridge.UPDATE_TASK), ("Start WSL2", "Update WSL2"))
 
     def test_powershell_scripts_go_through_stdin(self):
         """
@@ -619,15 +624,15 @@ class TaskDefinitionTest(unittest.TestCase):
         its size never reaches the command line. Elevated, it is embedded for
         a temp file run by Start-Process -Verb RunAs.
         """
-        script = install.register_script(DEFAULTS.folder, install.windows_tasks(DEFAULTS, USER))
-        with mock.patch.object(install.settings, "powershell", return_value=FAKE_POWERSHELL), \
-                mock.patch.object(install.subprocess, "run") as run:
+        script = setup_bridge.register_script(DEFAULTS.folder, setup_bridge.windows_tasks(DEFAULTS, USER))
+        with mock.patch.object(setup_bridge.settings, "powershell", return_value=FAKE_POWERSHELL), \
+                mock.patch.object(setup_bridge.subprocess, "run") as run:
             run.return_value = SimpleNamespace(returncode=0, stdout="", stderr="")
-            install.powershell(script, "register")
-            self.assertEqual(run.call_args.args[0], [FAKE_POWERSHELL, "-NoProfile", "-NonInteractive", "-Command", install.BOOTSTRAP])
+            setup_bridge.powershell(script, "register")
+            self.assertEqual(run.call_args.args[0], [FAKE_POWERSHELL, "-NoProfile", "-NonInteractive", "-Command", setup_bridge.BOOTSTRAP])
             self.assertIn(script, run.call_args.kwargs["input"])
             self.assertTrue(run.call_args.kwargs["input"].endswith("exit 0"))
-            install.powershell(script, "register", elevated=True)
+            setup_bridge.powershell(script, "register", elevated=True)
             outer = run.call_args.kwargs["input"]
         self.assertIn("-Verb RunAs", outer)
         self.assertIn("-File", outer)
@@ -641,11 +646,11 @@ class TaskDefinitionTest(unittest.TestCase):
         The probe looks up the folder in COM form and each task in it;
         unregister goes newest first and deletes only a created folder.
         """
-        probe = install.probe_script("\\Custom\\", ["a", "b"])
+        probe = setup_bridge.probe_script("\\Custom\\", ["a", "b"])
         self.assertIn("GetFolder('\\Custom')", probe)
         self.assertIn("GetTask('b')", probe)
-        self.assertIn("GetFolder('\\')", install.probe_script("\\", ["a"]))
-        script = install.unregister_script("\\Custom\\", ["a", "b"], remove_folder=False)
+        self.assertIn("GetFolder('\\')", setup_bridge.probe_script("\\", ["a"]))
+        script = setup_bridge.unregister_script("\\Custom\\", ["a", "b"], remove_folder=False)
         self.assertLess(script.index("'b'"), script.index("'a'"))
         self.assertNotIn("DeleteFolder", script)
 
@@ -655,7 +660,7 @@ class TaskDefinitionTest(unittest.TestCase):
 
         units/ holds a windows-<trigger>.target for each trigger and nothing else.
         """
-        names = {path.name for path in install.UNIT_DIR.iterdir()}
+        names = {path.name for path in setup_bridge.UNIT_DIR.iterdir()}
         self.assertEqual(names, set(TARGETS))
 
     @unittest.skipUnless(shutil.which("systemd-analyze"), "systemd-analyze not installed")
@@ -667,8 +672,8 @@ class TaskDefinitionTest(unittest.TestCase):
         """
         with tempfile.TemporaryDirectory() as tmp:
             rule_target = Path(tmp) / "windows-event-ps-start.target"
-            rule_target.write_text(install.render_rule_target(RULE))
-            units = [str(path) for path in sorted(install.UNIT_DIR.iterdir())] + [str(rule_target)]
+            rule_target.write_text(setup_bridge.render_rule_target(RULE))
+            units = [str(path) for path in sorted(setup_bridge.UNIT_DIR.iterdir())] + [str(rule_target)]
             result = subprocess.run(["systemd-analyze", "--user", "verify", *units], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 

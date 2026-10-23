@@ -1,7 +1,7 @@
 # Optional: copy to config.toml to change anything. Every setting below shows
 # its default; anything left out keeps that default, and without a config.toml
 # everything is enabled. After changing config.toml, run
-# `install.py uninstall` then `install.py install`.
+# `setup-bridge.py uninstall` then `setup-bridge.py install`.
 
 # Windows triggers. Each enabled trigger gets a Windows task that starts
 # windows-<trigger>.target in WSL; a disabled one gets neither.

@@ -2,7 +2,7 @@
 
 ## Layout
 
-- `install.py` — the whole tool: builds one Windows task per trigger and
+- `setup-bridge.py` — the whole tool: builds one Windows task per trigger and
   event rule (plus the keep-alive and update tasks), links the targets, turns
   on linger, and reverses all of it on uninstall.
 - `settings.py` — loads the optional `config.toml` and fills in defaults
@@ -136,7 +136,7 @@
   defaults, partial overrides, event rules, invalid values (every key, types,
   formats, event ID range, blank query), and the content of error messages;
   `powershell()` with `wslpath` faked.
-- `test_install.py` — install/uninstall command sequences against a fake that
+- `test_setup_bridge.py` — install/uninstall command sequences against a fake that
   reads every PowerShell script from stdin (decoding elevated inner scripts):
   full install and reversal with a rule, disabled triggers, nothing enabled,
   no elevation without update, existing task or folder, rollback at each

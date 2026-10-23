@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-install
+setup-bridge
 
 Installs or removes wsl2-systemd-windows-bridge as configured by config.toml
 (optional; see config.example.toml, where everything is enabled by default).
@@ -35,8 +35,8 @@ Units are stopped before they are disabled: disabling a running unit removes
 its unit file out from under it and can leave it in the failed state.
 
 Usage:
-  install.py install
-  install.py uninstall
+  setup-bridge.py install
+  setup-bridge.py uninstall
 """
 
 import argparse

@@ -51,8 +51,8 @@ something, copy `config.example.toml` to `config.toml` and edit it:
 ## Install
 
 ```bash
-./install.py install
-./install.py uninstall
+./setup-bridge.py install
+./setup-bridge.py uninstall
 ```
 
 Install links the targets, turns on linger, and creates one Windows task per
