@@ -367,7 +367,10 @@ def render_rule_target(rule):
     Returns:
         str: The unit file contents.
     """
-    return f"[Unit]\nDescription=Windows event rule {rule.name} (wsl2-systemd-windows-bridge)\n"
+    return (
+        f"[Unit]\nDescription=Windows event rule {rule.name} (wsl2-systemd-windows-bridge)\n"
+        "StopWhenUnneeded=yes\n"
+    )
 
 
 def folder_path(folder):

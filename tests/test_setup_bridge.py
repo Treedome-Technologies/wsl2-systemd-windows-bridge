@@ -663,6 +663,19 @@ class TaskDefinitionTest(unittest.TestCase):
         names = {path.name for path in setup_bridge.UNIT_DIR.iterdir()}
         self.assertEqual(names, set(TARGETS))
 
+    def test_targets_stop_once_reached(self):
+        """
+        test_targets_stop_once_reached
+
+        Every target, built-in or generated, stops when unneeded, so each
+        firing logs "Reached target" (an already-active target would log
+        nothing) and the target never looks permanently active.
+        """
+        units = [path.read_text() for path in setup_bridge.UNIT_DIR.iterdir()]
+        units.append(setup_bridge.render_rule_target(RULE))
+        for text in units:
+            self.assertIn("\nStopWhenUnneeded=yes\n", text)
+
     @unittest.skipUnless(shutil.which("systemd-analyze"), "systemd-analyze not installed")
     def test_unit_files_verify(self):
         """

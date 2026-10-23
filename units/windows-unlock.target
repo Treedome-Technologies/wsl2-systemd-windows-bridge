@@ -1,2 +1,3 @@
 [Unit]
 Description=Windows workstation unlocked (wsl2-systemd-windows-bridge)
+StopWhenUnneeded=yes

@@ -1,2 +1,3 @@
 [Unit]
 Description=Windows started, before sign-in (wsl2-systemd-windows-bridge)
+StopWhenUnneeded=yes

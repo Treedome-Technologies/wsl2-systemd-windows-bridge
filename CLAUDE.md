@@ -33,6 +33,19 @@
 - **Targets as the interface.** Verified: starting a target that is already
   active still starts every oneshot unit it `Wants`, each time. `--no-block`
   returns at once (targets are ordered after the units they want).
+- **`StopWhenUnneeded=yes` on every target.** A target stays active after its
+  first start, and systemd logs "Reached target" only on a state change, so
+  every later firing was silent in the journal (observed: an unlock after
+  wake ran with result 0 but logged nothing). Stopping when unneeded makes each
+  firing a full cycle that logs "Reached" then "Stopped", and the targets no
+  longer look permanently active. Verified: three starts gave three consumer
+  runs and three Reached/Stopped pairs.
+- **Idle is Task Scheduler's idle.** It counts a locked or away session as idle
+  (observed: "On Idle" ran one second after "On Lock" when the user chose
+  Sleep), and a sleep can end the task early (result 0x8007042B); the target
+  then completes after wake.
+- After sleep, WSL's clock lags Windows' until it resyncs, so journal times
+  around a wake can be several seconds off Task Scheduler's times.
 - Trigger tasks use `MultipleInstancesPolicy=Queue` so a trigger that fires
   while the previous run is still going (quick lock/unlock) is not dropped, and
   a 5-minute limit. The idle task sets `StopOnIdleEnd=false` so Task Scheduler
