@@ -205,7 +205,7 @@ class InstallTest(unittest.TestCase):
         self.assertFalse(user[1] or probe[1])
         self.assertTrue(register[1])
         self.assertEqual(fake.calls[-1], register)
-        names = [f"windows-{trigger}" for trigger in settings.TRIGGERS] + ["windows-event-ps-start", "Start WSL2", "Update WSL2"]
+        names = [install.TRIGGER_TASKS[trigger] for trigger in settings.TRIGGERS] + ["On Event ps-start", "Start WSL2", "Update WSL2"]
         for name in names:
             self.assertIn(f"-TaskName '{name}'", register[2])
         state = json.loads(install.STATE_FILE.read_text())
@@ -217,7 +217,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(install.uninstall(), 0)
         unregister = fake.calls[0]
         self.assertEqual(unregister[:2], ("powershell", True))
-        self.assertLess(unregister[2].index("'Update WSL2'"), unregister[2].index("'windows-logon'"))
+        self.assertLess(unregister[2].index("'Update WSL2'"), unregister[2].index("'On Logon'"))
         self.assertIn("DeleteFolder('wsl2-systemd-windows-bridge', 0)", unregister[2])
         self.assertEqual(
             fake.calls[1:],
@@ -237,7 +237,7 @@ class InstallTest(unittest.TestCase):
         links = [call[-1] for call in fake.calls if call[:3] == ("systemctl", "--user", "link")]
         self.assertEqual(links, [str(install.UNIT_DIR / "windows-lock.target"),
                                  str(install.UNIT_DIR / "windows-unlock.target")])
-        self.assertEqual(json.loads(install.STATE_FILE.read_text())["tasks"]["names"], ["windows-lock", "windows-unlock"])
+        self.assertEqual(json.loads(install.STATE_FILE.read_text())["tasks"]["names"], ["On Lock", "On Unlock"])
 
     def test_nothing_enabled_never_touches_windows(self):
         """
@@ -283,10 +283,10 @@ class InstallTest(unittest.TestCase):
 
         A task with the same name is reported and nothing is installed.
         """
-        fake = self.use(FakeRun(probe="exists:windows-lock\r\n"))
+        fake = self.use(FakeRun(probe="exists:On Lock\r\n"))
         with self.assertLogs(install.log, "ERROR") as logs:
             self.assertEqual(install.install(), 1)
-        self.assertIn("windows-lock", logs.output[0])
+        self.assertIn("On Lock", logs.output[0])
         self.assertEqual([call[0] for call in fake.calls], ["powershell", "powershell"])
         self.assertFalse(install.STATE_FILE.exists())
 
@@ -469,7 +469,7 @@ class TaskDefinitionTest(unittest.TestCase):
         """
         tasks = self.tasks()
         for trigger, state in install.SESSION_STATES.items():
-            task = tasks[f"windows-{trigger}"][1]
+            task = tasks[install.TRIGGER_TASKS[trigger]][1]
             self.assertEqual(task.findtext("t:Triggers/t:SessionStateChangeTrigger/t:StateChange", namespaces=NS), state)
             self.assertEqual(task.findtext("t:Triggers/t:SessionStateChangeTrigger/t:UserId", namespaces=NS), USER)
 
@@ -480,7 +480,7 @@ class TaskDefinitionTest(unittest.TestCase):
         Runs systemctl --user start --no-block on its target, not elevated,
         queueing rather than dropping a trigger that fires while it runs.
         """
-        elevated, task = self.tasks(distro="Ubuntu")["windows-lock"]
+        elevated, task = self.tasks(distro="Ubuntu")["On Lock"]
         self.assertFalse(elevated)
         self.assertEqual(task.findtext("t:Principals/t:Principal/t:RunLevel", namespaces=NS), "LeastPrivilege")
         self.assertEqual(task.findtext("t:Principals/t:Principal/t:LogonType", namespaces=NS), "InteractiveToken")
@@ -500,12 +500,12 @@ class TaskDefinitionTest(unittest.TestCase):
         the user returns, and resume the Power-Troubleshooter wake event.
         """
         tasks = self.tasks()
-        self.assertEqual(self.triggers(tasks["windows-logon"][1]), ["LogonTrigger"])
-        idle = tasks["windows-idle"][1]
+        self.assertEqual(self.triggers(tasks["On Logon"][1]), ["LogonTrigger"])
+        idle = tasks["On Idle"][1]
         self.assertEqual(self.triggers(idle), ["IdleTrigger"])
         self.assertEqual(idle.findtext("t:Settings/t:IdleSettings/t:StopOnIdleEnd", namespaces=NS), "false")
-        self.assertIsNone(tasks["windows-lock"][1].find("t:Settings/t:IdleSettings", NS))
-        subscription = tasks["windows-resume"][1].findtext("t:Triggers/t:EventTrigger/t:Subscription", namespaces=NS)
+        self.assertIsNone(tasks["On Lock"][1].find("t:Settings/t:IdleSettings", NS))
+        subscription = tasks["On Resume"][1].findtext("t:Triggers/t:EventTrigger/t:Subscription", namespaces=NS)
         self.assertEqual(subscription, install.event_subscription("System", install.WAKE_QUERY))
 
     def test_startup_task_runs_at_boot_without_a_logged_on_user(self):
@@ -515,7 +515,7 @@ class TaskDefinitionTest(unittest.TestCase):
         A boot trigger, S4U (no stored password, runs whether or not the user
         is logged on), normal privileges, and registered elevated.
         """
-        elevated, task = self.tasks()["windows-startup"]
+        elevated, task = self.tasks()["On Startup"]
         self.assertTrue(elevated)
         self.assertEqual(self.triggers(task), ["BootTrigger"])
         self.assertEqual(task.findtext("t:Principals/t:Principal/t:LogonType", namespaces=NS), "S4U")
@@ -529,7 +529,7 @@ class TaskDefinitionTest(unittest.TestCase):
         A rule becomes an event-triggered task on its log; its query is built
         from source and/or id, or taken as given.
         """
-        task = self.tasks(rules=(RULE,))["windows-event-ps-start"][1]
+        task = self.tasks(rules=(RULE,))["On Event ps-start"][1]
         subscription = ET.fromstring(task.findtext("t:Triggers/t:EventTrigger/t:Subscription", namespaces=NS))
         self.assertEqual(subscription.find("Query").get("Path"), "Windows PowerShell")
         self.assertEqual(subscription.findtext("Query/Select"), "*[System[EventID=400]]")
@@ -587,7 +587,29 @@ class TaskDefinitionTest(unittest.TestCase):
         keepalive = false drops the start and update tasks.
         """
         names = list(self.tasks(keepalive=False, update=False))
-        self.assertEqual(names, [f"windows-{trigger}" for trigger in settings.TRIGGERS])
+        self.assertEqual(names, [install.TRIGGER_TASKS[trigger] for trigger in settings.TRIGGERS])
+
+    def test_task_names_read_like_windows_tasks(self):
+        """
+        test_task_names_read_like_windows_tasks
+
+        Title Case names in Task Scheduler's own "On ..." trigger wording, one
+        per trigger; the keep-alive tasks have fixed names.
+        """
+        self.assertEqual(install.TRIGGER_TASKS, {
+            "startup": "On Startup",
+            "logon": "On Logon",
+            "lock": "On Lock",
+            "unlock": "On Unlock",
+            "connect-local": "On Local Connect",
+            "disconnect-local": "On Local Disconnect",
+            "connect-remote": "On Remote Connect",
+            "disconnect-remote": "On Remote Disconnect",
+            "idle": "On Idle",
+            "resume": "On Resume",
+        })
+        self.assertEqual(list(install.TRIGGER_TASKS), list(settings.TRIGGERS))
+        self.assertEqual((install.START_TASK, install.UPDATE_TASK), ("Start WSL2", "Update WSL2"))
 
     def test_powershell_scripts_go_through_stdin(self):
         """

@@ -80,6 +80,23 @@ SESSION_STATES = {
     "disconnect-remote": "RemoteDisconnect",
 }
 
+# Task names: Title Case, in Task Scheduler's own "On ..." trigger wording.
+# Event rule tasks are "On Event <rule name>".
+TRIGGER_TASKS = {
+    "startup": "On Startup",
+    "logon": "On Logon",
+    "lock": "On Lock",
+    "unlock": "On Unlock",
+    "connect-local": "On Local Connect",
+    "disconnect-local": "On Local Disconnect",
+    "connect-remote": "On Remote Connect",
+    "disconnect-remote": "On Remote Disconnect",
+    "idle": "On Idle",
+    "resume": "On Resume",
+}
+START_TASK = "Start WSL2"
+UPDATE_TASK = "Update WSL2"
+
 # Reads the whole script from stdin and runs it: no command-line length limit,
 # no quoting, and multi-line constructs work (unlike `-Command -`).
 BOOTSTRAP = (
@@ -295,8 +312,7 @@ def windows_tasks(config, user):
     distro = f"-d {config.distro} " if config.distro else ""
     wake = ("event", event_subscription("System", WAKE_QUERY))
 
-    def fire(name, triggers, logon_type="InteractiveToken"):
-        target = f"{name}.target"
+    def fire(name, target, triggers, logon_type="InteractiveToken"):
         # Only an administrator can register a task that runs without the
         # user logged on (S4U), so such a task makes registration elevated.
         return (name, logon_type == "S4U", task_xml(
@@ -307,8 +323,9 @@ def windows_tasks(config, user):
 
     tasks = []
     for trigger in config.triggers:
+        name, target = TRIGGER_TASKS[trigger], f"windows-{trigger}.target"
         if trigger == "startup":
-            tasks.append(fire("windows-startup", [("boot",)], "S4U"))
+            tasks.append(fire(name, target, [("boot",)], "S4U"))
             continue
         if trigger in SESSION_STATES:
             triggers = [("session", SESSION_STATES[trigger])]
@@ -316,21 +333,24 @@ def windows_tasks(config, user):
             triggers = [wake]
         else:
             triggers = [(trigger,)]
-        tasks.append(fire(f"windows-{trigger}", triggers))
+        tasks.append(fire(name, target, triggers))
     for rule in config.rules:
-        tasks.append(fire(f"windows-event-{rule.name}", [("event", event_subscription(rule.log, rule_query(rule)))]))
+        tasks.append(fire(
+            f"On Event {rule.name}", f"windows-event-{rule.name}.target",
+            [("event", event_subscription(rule.log, rule_query(rule)))],
+        ))
 
     if config.keepalive:
-        tasks.append((config.start_task_name, False, task_xml(
+        tasks.append((START_TASK, False, task_xml(
             user, "Starts WSL and keeps it running (wsl2-systemd-windows-bridge).",
             [] if config.update else [("logon",), wake], False, "PT0S",
             [(CONHOST, f"--headless {WSL} {distro}--exec /usr/bin/sleep infinity")],
         )))
         if config.update:
-            tasks.append((config.update_task_name, True, task_xml(
+            tasks.append((UPDATE_TASK, True, task_xml(
                 user, "Updates WSL, then starts the start task (wsl2-systemd-windows-bridge).",
                 [("logon",), wake], True, "PT1H",
-                [(WSL, "--update"), (SCHTASKS, f'/run /tn "{config.folder}{config.start_task_name}"')],
+                [(WSL, "--update"), (SCHTASKS, f'/run /tn "{config.folder}{START_TASK}"')],
             )))
     return tasks
 

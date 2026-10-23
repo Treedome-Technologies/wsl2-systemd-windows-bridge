@@ -6,19 +6,21 @@ connect, an event-log entry, ...) starts a matching systemd user target in
 WSL, so your own units run on it with a plain `WantedBy=`. It also keeps WSL
 running from logon, so those units and any other user services are up.
 
-| Target | Task Scheduler trigger |
-|---|---|
-| `windows-startup.target` | At startup (before anyone signs in) |
-| `windows-logon.target` | At log on |
-| `windows-lock.target` | On workstation lock |
-| `windows-unlock.target` | On workstation unlock |
-| `windows-connect-local.target` | On connection to user session (local) |
-| `windows-disconnect-local.target` | On disconnect from user session (local) |
-| `windows-connect-remote.target` | On connection to user session (remote) |
-| `windows-disconnect-remote.target` | On disconnect from user session (remote) |
-| `windows-idle.target` | On idle |
-| `windows-resume.target` | On an event: wake from sleep |
-| `windows-event-<name>.target` | On an event: your own rules in `config.toml` |
+| Target | Task | Task Scheduler trigger |
+|---|---|---|
+| `windows-startup.target` | On Startup | At startup (before anyone signs in) |
+| `windows-logon.target` | On Logon | At log on |
+| `windows-lock.target` | On Lock | On workstation lock |
+| `windows-unlock.target` | On Unlock | On workstation unlock |
+| `windows-connect-local.target` | On Local Connect | On connection to user session (local) |
+| `windows-disconnect-local.target` | On Local Disconnect | On disconnect from user session (local) |
+| `windows-connect-remote.target` | On Remote Connect | On connection to user session (remote) |
+| `windows-disconnect-remote.target` | On Remote Disconnect | On disconnect from user session (remote) |
+| `windows-idle.target` | On Idle | On idle |
+| `windows-resume.target` | On Resume | On an event: wake from sleep |
+| `windows-event-<name>.target` | On Event \<name\> | On an event: your own rules in `config.toml` |
+
+The tasks that keep WSL running are "Start WSL2" and "Update WSL2".
 
 The rest of Task Scheduler is covered by systemd itself:
 

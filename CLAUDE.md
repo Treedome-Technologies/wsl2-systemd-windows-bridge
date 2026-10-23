@@ -34,14 +34,18 @@
   while the previous run is still going (quick lock/unlock) is not dropped, and
   a 5-minute limit. The idle task sets `StopOnIdleEnd=false` so Task Scheduler
   does not kill it the moment the user returns.
-- **Startup.** `windows-startup` has a `BootTrigger` and runs as S4U ("run
-  whether user is logged on or not", no stored password), so it fires before
-  anyone signs in. Registering an S4U task is refused without elevation
-  (verified: Access is denied), so the startup task makes registration
-  elevated; its own run level stays `LeastPrivilege`. Unverified: that WSL
-  started this way at boot is the same instance the later logon uses (compare
-  `/proc/sys/kernel/random/boot_id` from both), and that `systemctl --user`
-  works there (linger should start the user manager at boot).
+- **Task names** (`TRIGGER_TASKS`) are Title Case in Task Scheduler's own
+  "On ..." wording ("On Lock", "On Local Connect"); rule tasks are
+  "On Event <rule>". The keep-alive tasks are fixed: "Start WSL2" and
+  "Update WSL2". Targets keep their systemd-style names.
+- **Startup.** "On Startup" has a `BootTrigger` and runs as S4U ("run whether
+  user is logged on or not", no stored password), so it fires before anyone
+  signs in. Registering an S4U task is refused without elevation (verified:
+  Access is denied), so it makes registration elevated; its own run level
+  stays `LeastPrivilege`. Verified after a reboot: it ran at boot (result 0),
+  `systemctl --user` worked, `windows-startup.target` was reached, and the
+  later logon used the same WSL instance (one WSL boot for the whole
+  sequence).
 - Session triggers are `SessionStateChangeTrigger`s for the installing user
   (`SESSION_STATES`); resume and event rules are `EventTrigger`s whose
   subscription is an event-log `QueryList` built with ElementTree (escaping).
@@ -49,7 +53,9 @@
   from its source and/or id.
 - Verified live: all trigger kinds register (non-elevated, including creating
   and deleting the folder), and an event rule on "Windows PowerShell" event 400
-  ran a consumer unit end to end.
+  ran a consumer unit end to end. After an elevated install and a reboot, the
+  startup, logon, unlock, and update tasks ran with result 0 and the
+  keep-alive was running.
 
 ## Not provided, on purpose
 
@@ -136,8 +142,6 @@
 
 ## Not yet verified on the real system
 
-- Elevated registration and unregistration in this design (one UAC prompt),
-  including registering the S4U startup task.
-- The startup task at a real boot (see Startup above).
-- The lock, unlock, logon, connect/disconnect, idle, and resume tasks firing
-  live, and a rule on a log that needs admin rights (Security).
+- Elevated unregistration in this design.
+- The lock, connect/disconnect, idle, and resume tasks firing live, and a rule
+  on a log that needs admin rights (Security).

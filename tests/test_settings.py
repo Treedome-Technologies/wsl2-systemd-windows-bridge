@@ -62,9 +62,8 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(config.triggers, settings.TRIGGERS)
         self.assertEqual(config.rules, ())
         self.assertEqual(
-            (config.folder, config.distro, config.keepalive, config.start_task_name,
-             config.update, config.update_task_name),
-            ("\\wsl2-systemd-windows-bridge\\", "", True, "Start WSL2", True, "Update WSL2"),
+            (config.folder, config.distro, config.keepalive, config.update),
+            ("\\wsl2-systemd-windows-bridge\\", "", True, True),
         )
 
     def test_example_config_matches_the_defaults(self):
@@ -145,10 +144,9 @@ class SettingsTest(unittest.TestCase):
             "[tasks]\nupdate = 1\n",
             "[tasks]\nfolder = 'Custom'\n",
             "[tasks]\nfolder = '\\a\\b\\'\n",
-            "[tasks]\nstart_task_name = \"it's\"\n",
-            "[tasks]\nstart_task_name = ''\n",
+            "[tasks]\nstart_task_name = 'Start WSL2'\n",
+            "[tasks]\nupdate_task_name = 'Update WSL2'\n",
             "[tasks]\ndistro = 'my distro'\n",
-            "[tasks]\nstart_task_name = 'Same'\nupdate_task_name = 'Same'\n",
             "[tasks]\nkeepalive = false\n",
             "event_rule = 5\n",
             "[[event_rule]]\nlog = 'System'\nid = 1\n",

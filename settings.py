@@ -40,9 +40,7 @@ TASK_DEFAULTS = {
     "folder": "\\wsl2-systemd-windows-bridge\\",
     "distro": "",
     "keepalive": True,
-    "start_task_name": "Start WSL2",
     "update": True,
-    "update_task_name": "Update WSL2",
 }
 
 RULE_KEYS = {"name", "log", "source", "id", "query"}
@@ -105,10 +103,8 @@ class Settings:
         distro (str): WSL distro for the tasks; "" for the default distro.
         keepalive (bool): Whether a task starts WSL at logon and on wake and
             keeps it running.
-        start_task_name (str): Name of that task.
         update (bool): Whether an elevated task runs `wsl --update` before
             starting it.
-        update_task_name (str): Name of the update task.
     """
 
     triggers: tuple
@@ -116,9 +112,7 @@ class Settings:
     folder: str
     distro: str
     keepalive: bool
-    start_task_name: str
     update: bool
-    update_task_name: str
 
 
 @functools.cache
@@ -246,8 +240,6 @@ def load(path=CONFIG_FILE):
     names = [rule.name for rule in rules]
     if len(names) != len(set(names)):
         raise SettingsError("event_rule names must be unique")
-    if tasks["start_task_name"] == tasks["update_task_name"]:
-        raise SettingsError("tasks.start_task_name and tasks.update_task_name must differ")
     if tasks["update"] and not tasks["keepalive"]:
         raise SettingsError("tasks.update needs tasks.keepalive: the update task starts the keep-alive task")
     return Settings(
@@ -256,7 +248,5 @@ def load(path=CONFIG_FILE):
         folder=check(tasks["folder"], str, "tasks.folder", FOLDER_PATTERN),
         distro=check(tasks["distro"], str, "tasks.distro", DISTRO_PATTERN),
         keepalive=check(tasks["keepalive"], bool, "tasks.keepalive"),
-        start_task_name=check(tasks["start_task_name"], str, "tasks.start_task_name", NAME_PATTERN),
         update=check(tasks["update"], bool, "tasks.update"),
-        update_task_name=check(tasks["update_task_name"], str, "tasks.update_task_name", NAME_PATTERN),
     )
