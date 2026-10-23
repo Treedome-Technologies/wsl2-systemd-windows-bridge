@@ -85,11 +85,17 @@ screen: `systemctl --user start windows-unlock.target`.
 
 ## Logs
 
+One line per trigger firing:
+
 ```bash
-journalctl --user -u 'windows-*.target' -u your-unit.service -f
+journalctl --user -u 'windows-*.target' --grep 'Reached target' -f
 ```
 
-The Windows side is in Task Scheduler's history for each task.
+Each firing logs "Reached target" and then "Stopped target" (the target
+resets so the next firing is logged too); the filter keeps the first. To see
+your own units alongside, use `-u 'windows-*.target' -u your-unit.service -f`
+without the filter. The Windows side is in Task Scheduler's history for each
+task.
 
 ## Tests
 
