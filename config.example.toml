@@ -3,20 +3,38 @@
 # everything is enabled. After changing config.toml, run
 # `install.py uninstall` then `install.py install`.
 
-# Windows events to publish. A disabled event's target is not installed and
-# the bridge ignores the event.
-[events]
-lock = true
-unlock = true
-suspend = true
-resume = true
+# Windows triggers. Each enabled trigger gets a Windows task that starts
+# windows-<trigger>.target in WSL; a disabled one gets neither.
+[triggers]
+logon = true               # you sign in to Windows
+lock = true                # workstation locked
+unlock = true              # workstation unlocked
+connect-local = true       # session connected at the console (e.g. switching back to your user)
+disconnect-local = true    # session disconnected from the console
+connect-remote = true      # Remote Desktop connected
+disconnect-remote = true   # Remote Desktop disconnected
+idle = true                # the computer became idle (Task Scheduler's own idle detection)
+resume = true              # woke from sleep
 
-# Windows Task Scheduler tasks that start WSL at logon and on wake and keep it
-# running, so the bridge (and every other user service) is up.
+# Task Scheduler folder for every task, and the tasks that keep WSL running.
 [tasks]
-enabled = true                    # false: install creates no Windows tasks
-folder = '\wsl2-windows-events\'  # Task Scheduler folder: '\' for the root, or one level like '\Custom\'
-# distro = "Ubuntu"               # default: your default WSL distro
+folder = '\wsl2-systemd-windows-bridge\'  # '\' for the root, or one level like '\Custom\'
+# distro = "Ubuntu"                         # default: your default WSL distro
+keepalive = true                          # start WSL at logon and on wake and keep it running
 start_task_name = "Start WSL2"
-update = true                     # run `wsl --update` (elevated) before starting WSL; one UAC prompt at install/uninstall
+update = true                             # run `wsl --update` (elevated) first; one UAC prompt at install/uninstall
 update_task_name = "Update WSL2"
+
+# Custom event-log triggers, like Task Scheduler's "On an event". Each rule
+# gets a task and windows-event-<name>.target. Give a source and/or id, or an
+# XPath query (as in Task Scheduler's custom event filter).
+#
+# [[event_rule]]
+# name = "powershell-started"   # lowercase letters, digits, and hyphens
+# log = "Windows PowerShell"
+# id = 400
+#
+# [[event_rule]]
+# name = "app-errors"
+# log = "Application"
+# query = "*[System[Level=2]]"

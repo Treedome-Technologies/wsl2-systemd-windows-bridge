@@ -2,9 +2,10 @@
 test_install
 
 Tests for install.py. subprocess.run is replaced by a fake that records
-systemctl/loginctl commands and decodes each PowerShell script it is given
-(including the inner script of an elevated run), so nothing touches the
-real user systemd instance, linger, or Task Scheduler.
+systemctl/loginctl commands and reads each PowerShell script from stdin
+(decoding the inner script of an elevated run), so nothing touches the real
+user systemd instance, linger, or Task Scheduler. The unit files are checked
+with systemd-analyze when it is installed.
 """
 
 import base64
@@ -33,29 +34,15 @@ import settings  # noqa: E402
 ######################################################################################
 
 DEFAULTS = settings.load(Path("/nonexistent/config.toml"))
+RULE = settings.Rule(name="ps-start", log="Windows PowerShell", source="", id=400, query="")
 USER = "PC\\user"
 FAKE_POWERSHELL = "/fake/powershell.exe"
 NS = {"t": install.TASK_NS}
-TARGETS = [f"windows-{event}.target" for event in settings.EVENTS]
+TARGETS = [f"windows-{trigger}.target" for trigger in settings.TRIGGERS]
 
 ######################################################################################
 #                                Functions / Classes                                 #
 ######################################################################################
-
-
-def decode(encoded):
-    """
-    decode
-
-    Reverses install.encode.
-
-    Args:
-        encoded (str): base64 of UTF-16LE.
-
-    Returns:
-        str: The script.
-    """
-    return base64.b64decode(encoded).decode("utf-16-le")
 
 
 class FakeRun:
@@ -88,7 +75,7 @@ class FakeRun:
         self.fail = fail
         self.calls = []
 
-    def __call__(self, args, capture_output, text):
+    def __call__(self, args, input, capture_output, text, encoding):
         """
         __call__
 
@@ -96,17 +83,18 @@ class FakeRun:
 
         Args:
             args (list): The command line.
+            input (str): Standard input (the PowerShell script).
             capture_output (bool): Ignored.
             text (bool): Ignored.
+            encoding (str): Ignored.
 
         Returns:
             SimpleNamespace: returncode, stdout, stderr.
         """
         stdout = ""
         if args[0] == FAKE_POWERSHELL:
-            script = decode(args[-1])
-            inner = re.search(r"'-EncodedCommand','([^']+)'", script)
-            call = ("powershell", bool(inner), decode(inner.group(1)) if inner else script)
+            inner = re.search(r"FromBase64String\('([^']+)'\)", input)
+            call = ("powershell", bool(inner), base64.b64decode(inner.group(1)).decode() if inner else input)
             if "WindowsIdentity" in call[2]:
                 stdout = USER + "\r\n"
             elif "exists:" in call[2]:
@@ -121,40 +109,39 @@ class FakeRun:
         return SimpleNamespace(returncode=1 if failed else 0, stdout=stdout, stderr="failed" if failed else "")
 
 
-def systemctl_undo(service=True, targets=TARGETS):
+def undo(targets):
     """
-    systemctl_undo
+    undo
 
-    The systemctl commands uninstall runs for an install of the given units.
+    The systemctl commands uninstall runs for the given linked targets.
 
     Args:
-        service (bool): Whether the service was enabled.
         targets (list): Linked targets, in install order.
 
     Returns:
         list: The expected commands.
     """
-    units = ([install.SERVICE_FILE.name] if service else []) + list(reversed(targets))
-    return [("systemctl", "--user", action, unit) for unit in units for action in ("stop", "disable")]
+    return [("systemctl", "--user", action, target) for target in reversed(targets) for action in ("stop", "disable")]
 
 
 class InstallTest(unittest.TestCase):
     """
     InstallTest
 
-    install.py against a FakeRun, with STATE_FILE and SERVICE_FILE in a temp folder.
+    install.py against a FakeRun, with STATE_FILE and GENERATED_DIR in a temp folder.
     """
 
     def setUp(self):
         """
         setUp
 
-        Points STATE_FILE and SERVICE_FILE at a temp folder.
+        Points STATE_FILE and GENERATED_DIR at a temp folder.
         """
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        for name, path in (("STATE_FILE", "install-state.json"), ("SERVICE_FILE", "wsl2-windows-events.service")):
-            patcher = mock.patch.object(install, name, Path(tmp.name) / path)
+        self.tmp = Path(tmp.name)
+        for name, path in (("STATE_FILE", "install-state.json"), ("GENERATED_DIR", "generated")):
+            patcher = mock.patch.object(install, name, self.tmp / path)
             patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -199,76 +186,66 @@ class InstallTest(unittest.TestCase):
         """
         test_full_install_and_uninstall_reverse_each_other
 
-        Default config: targets, service, linger, then the elevated task
-        registration; uninstall reverses it and deletes the record.
+        Default config plus a rule: trigger targets, the generated rule
+        target, linger, then the elevated registration of every task;
+        uninstall reverses it and deletes the record and generated files.
         """
-        fake = self.use(FakeRun(probe="no-folder\r\n"))
+        fake = self.use(FakeRun(probe="no-folder\r\n"), rules=(RULE,))
         self.assertEqual(install.install(), 0)
+        rule_file = self.tmp / "generated" / "windows-event-ps-start.target"
         systemd = [call for call in fake.calls if call[0] != "powershell"]
         self.assertEqual(systemd, [
             *(("systemctl", "--user", "link", str(install.UNIT_DIR / target)) for target in TARGETS),
-            ("systemctl", "--user", "enable", "--now", str(install.SERVICE_FILE)),
+            ("systemctl", "--user", "link", str(rule_file)),
             ("loginctl", "show-user", install.getpass.getuser(), "--property=Linger", "--value"),
             ("loginctl", "enable-linger"),
         ])
+        self.assertIn("Windows event rule ps-start", rule_file.read_text())
         user, probe, register = self.powershell_calls(fake)
         self.assertFalse(user[1] or probe[1])
         self.assertTrue(register[1])
         self.assertEqual(fake.calls[-1], register)
-        self.assertIn("-TaskName 'Start WSL2'", register[2])
-        self.assertIn("-TaskName 'Update WSL2'", register[2])
-        self.assertIn(
-            f"ExecStart={install.quote(sys.executable)} {install.quote(install.SCRIPT)} run",
-            install.SERVICE_FILE.read_text(),
-        )
+        names = [f"windows-{trigger}" for trigger in settings.TRIGGERS] + ["windows-event-ps-start", "Start WSL2", "Update WSL2"]
+        for name in names:
+            self.assertIn(f"-TaskName '{name}'", register[2])
         state = json.loads(install.STATE_FILE.read_text())
         self.assertEqual(state["tasks"], {
-            "folder": "\\wsl2-windows-events\\", "names": ["Start WSL2", "Update WSL2"],
-            "elevated": True, "created_folder": True,
+            "folder": "\\wsl2-systemd-windows-bridge\\", "names": names, "elevated": True, "created_folder": True,
         })
 
         fake.calls.clear()
         self.assertEqual(install.uninstall(), 0)
         unregister = fake.calls[0]
         self.assertEqual(unregister[:2], ("powershell", True))
-        self.assertLess(unregister[2].index("'Update WSL2'"), unregister[2].index("'Start WSL2'"))
-        self.assertIn("DeleteFolder('wsl2-windows-events', 0)", unregister[2])
-        self.assertEqual(fake.calls[1:], [("loginctl", "disable-linger"), *systemctl_undo()])
+        self.assertLess(unregister[2].index("'Update WSL2'"), unregister[2].index("'windows-logon'"))
+        self.assertIn("DeleteFolder('wsl2-systemd-windows-bridge', 0)", unregister[2])
+        self.assertEqual(
+            fake.calls[1:],
+            [("loginctl", "disable-linger"), *undo(TARGETS + ["windows-event-ps-start.target"])],
+        )
         self.assertFalse(install.STATE_FILE.exists())
-        self.assertFalse(install.SERVICE_FILE.exists())
+        self.assertFalse((self.tmp / "generated").exists())
 
-    def test_missing_powershell_stops_install_before_anything_changes(self):
+    def test_disabled_triggers_are_neither_linked_nor_scheduled(self):
         """
-        test_missing_powershell_stops_install_before_anything_changes
+        test_disabled_triggers_are_neither_linked_nor_scheduled
 
-        If wslpath cannot locate powershell.exe, install fails untouched.
+        Only enabled triggers get a target and a task.
         """
-        fake = self.use(FakeRun())
-        with mock.patch.object(install.settings, "powershell", side_effect=settings.SettingsError("no wslpath")), \
-                self.assertLogs(install.log, "ERROR"):
-            self.assertEqual(install.install(), 1)
-        self.assertEqual(fake.calls, [])
-        self.assertFalse(install.STATE_FILE.exists())
-
-    def test_disabled_events_are_not_linked(self):
-        """
-        test_disabled_events_are_not_linked
-
-        Only enabled events get their target linked.
-        """
-        fake = self.use(FakeRun(), events=("lock", "unlock"), tasks=False)
+        fake = self.use(FakeRun(), triggers=("lock", "unlock"), keepalive=False, update=False)
         install.install()
         links = [call[-1] for call in fake.calls if call[:3] == ("systemctl", "--user", "link")]
         self.assertEqual(links, [str(install.UNIT_DIR / "windows-lock.target"),
                                  str(install.UNIT_DIR / "windows-unlock.target")])
+        self.assertEqual(json.loads(install.STATE_FILE.read_text())["tasks"]["names"], ["windows-lock", "windows-unlock"])
 
-    def test_tasks_disabled_never_touches_windows(self):
+    def test_nothing_enabled_never_touches_windows(self):
         """
-        test_tasks_disabled_never_touches_windows
+        test_nothing_enabled_never_touches_windows
 
-        With [tasks] enabled = false there is no PowerShell call at all.
+        No triggers, no rules, and no keep-alive: no PowerShell call at all.
         """
-        fake = self.use(FakeRun(), tasks=False)
+        fake = self.use(FakeRun(), triggers=(), keepalive=False, update=False)
         install.install()
         install.uninstall()
         self.assertEqual(self.powershell_calls(fake), [])
@@ -277,7 +254,7 @@ class InstallTest(unittest.TestCase):
         """
         test_without_update_nothing_is_elevated
 
-        update = false registers only the start task, without UAC.
+        update = false registers everything without UAC.
         """
         fake = self.use(FakeRun(), update=False)
         install.install()
@@ -294,10 +271,10 @@ class InstallTest(unittest.TestCase):
 
         A task with the same name is reported and nothing is installed.
         """
-        fake = self.use(FakeRun(probe="exists:Start WSL2\r\n"))
+        fake = self.use(FakeRun(probe="exists:windows-lock\r\n"))
         with self.assertLogs(install.log, "ERROR") as logs:
             self.assertEqual(install.install(), 1)
-        self.assertIn("Start WSL2", logs.output[0])
+        self.assertIn("windows-lock", logs.output[0])
         self.assertEqual([call[0] for call in fake.calls], ["powershell", "powershell"])
         self.assertFalse(install.STATE_FILE.exists())
 
@@ -319,7 +296,7 @@ class InstallTest(unittest.TestCase):
 
         Installing over an existing install record fails without running anything.
         """
-        fake = self.use(FakeRun(), tasks=False)
+        fake = self.use(FakeRun(), triggers=(), keepalive=False, update=False)
         install.install()
         fake.calls.clear()
         with self.assertLogs(install.log, "ERROR"):
@@ -331,15 +308,19 @@ class InstallTest(unittest.TestCase):
         test_failed_registration_rolls_everything_back
 
         If registering the tasks fails (for example UAC declined), the tasks,
-        linger, service, and targets are undone and the record deleted.
+        linger, targets, and generated files are undone and the record deleted.
         """
-        fake = self.use(FakeRun(probe="no-folder", fail=("Register-ScheduledTask",)))
+        fake = self.use(FakeRun(probe="no-folder", fail=(" -Xml ",)), rules=(RULE,))
         with self.assertLogs(install.log, "ERROR"):
             self.assertEqual(install.install(), 1)
         register = next(i for i, call in enumerate(fake.calls) if " -Xml " in str(call))
         self.assertIn("Unregister-ScheduledTask", fake.calls[register + 1][2])
-        self.assertEqual(fake.calls[register + 2:], [("loginctl", "disable-linger"), *systemctl_undo()])
+        self.assertEqual(
+            fake.calls[register + 2:],
+            [("loginctl", "disable-linger"), *undo(TARGETS + ["windows-event-ps-start.target"])],
+        )
         self.assertFalse(install.STATE_FILE.exists())
+        self.assertFalse((self.tmp / "generated").exists())
 
     def test_failed_link_rolls_back_only_what_was_done(self):
         """
@@ -347,22 +328,27 @@ class InstallTest(unittest.TestCase):
 
         A failing first link undoes just that target.
         """
-        fake = self.use(FakeRun(fail=(("systemctl", "--user", "link"),)), tasks=False)
+        fake = self.use(FakeRun(fail=(("systemctl", "--user", "link"),)), keepalive=False, update=False)
         with self.assertLogs(install.log, "ERROR"):
             self.assertEqual(install.install(), 1)
-        self.assertEqual(fake.calls[1:], systemctl_undo(service=False, targets=TARGETS[:1]))
+        link = next(i for i, call in enumerate(fake.calls) if call[:3] == ("systemctl", "--user", "link"))
+        self.assertEqual(fake.calls[link + 1:], undo(TARGETS[:1]))
 
-    def test_settings_error_stops_install(self):
+    def test_settings_or_powershell_errors_stop_install(self):
         """
-        test_settings_error_stops_install
+        test_settings_or_powershell_errors_stop_install
 
-        An invalid config.toml fails install before anything runs.
+        An invalid config.toml, or no wslpath, fails install before anything runs.
         """
-        fake = self.use(FakeRun())
-        with mock.patch.object(install.settings, "load", side_effect=settings.SettingsError("bad")), \
-                self.assertLogs(install.log, "ERROR"):
-            self.assertEqual(install.install(), 1)
-        self.assertEqual(fake.calls, [])
+        for patch in (
+            mock.patch.object(install.settings, "load", side_effect=settings.SettingsError("bad")),
+            mock.patch.object(install.settings, "powershell", side_effect=settings.SettingsError("no wslpath")),
+        ):
+            fake = self.use(FakeRun())
+            with self.subTest(patch=patch), patch, self.assertLogs(install.log, "ERROR"):
+                self.assertEqual(install.install(), 1)
+            self.assertEqual(fake.calls, [])
+            self.assertFalse(install.STATE_FILE.exists())
 
     def test_linger_that_was_already_on_is_left_alone(self):
         """
@@ -370,7 +356,7 @@ class InstallTest(unittest.TestCase):
 
         Install does not enable linger and uninstall does not disable it.
         """
-        fake = self.use(FakeRun(linger="yes"), tasks=False)
+        fake = self.use(FakeRun(linger="yes"), triggers=(), keepalive=False, update=False)
         install.install()
         install.uninstall()
         self.assertNotIn(("loginctl", "enable-linger"), fake.calls)
@@ -416,7 +402,7 @@ class InstallTest(unittest.TestCase):
 
         `install` and `uninstall` run the matching function.
         """
-        self.use(FakeRun(), tasks=False)
+        self.use(FakeRun(), triggers=(), keepalive=False, update=False)
         with mock.patch.object(sys, "argv", ["install.py", "install"]):
             self.assertEqual(install.main(), 0)
         self.assertTrue(install.STATE_FILE.exists())
@@ -429,7 +415,7 @@ class TaskDefinitionTest(unittest.TestCase):
     """
     TaskDefinitionTest
 
-    The generated task XML and PowerShell scripts.
+    The generated task XML, PowerShell scripts, and unit files.
     """
 
     def tasks(self, **overrides):
@@ -447,6 +433,88 @@ class TaskDefinitionTest(unittest.TestCase):
         config = dataclasses.replace(DEFAULTS, **overrides)
         return {name: (elevated, ET.fromstring(xml)) for name, elevated, xml in install.windows_tasks(config, USER)}
 
+    def triggers(self, task):
+        """
+        triggers
+
+        The trigger element names of a parsed task.
+
+        Args:
+            task (Element): Parsed task XML.
+
+        Returns:
+            list: Trigger tag names without the namespace.
+        """
+        trigger_list = task.find("t:Triggers", NS)
+        return [] if trigger_list is None else [t.tag.split("}")[1] for t in trigger_list]
+
+    def test_session_triggers_map_to_task_scheduler_state_changes(self):
+        """
+        test_session_triggers_map_to_task_scheduler_state_changes
+
+        Each session trigger is a SessionStateChangeTrigger for this user with
+        the matching state change.
+        """
+        tasks = self.tasks()
+        for trigger, state in install.SESSION_STATES.items():
+            task = tasks[f"windows-{trigger}"][1]
+            self.assertEqual(task.findtext("t:Triggers/t:SessionStateChangeTrigger/t:StateChange", namespaces=NS), state)
+            self.assertEqual(task.findtext("t:Triggers/t:SessionStateChangeTrigger/t:UserId", namespaces=NS), USER)
+
+    def test_trigger_task_starts_its_target_unelevated_and_queues(self):
+        """
+        test_trigger_task_starts_its_target_unelevated_and_queues
+
+        Runs systemctl --user start --no-block on its target, not elevated,
+        queueing rather than dropping a trigger that fires while it runs.
+        """
+        elevated, task = self.tasks(distro="Ubuntu")["windows-lock"]
+        self.assertFalse(elevated)
+        self.assertEqual(task.findtext("t:Principals/t:Principal/t:RunLevel", namespaces=NS), "LeastPrivilege")
+        self.assertEqual(task.findtext("t:Principals/t:Principal/t:LogonType", namespaces=NS), "InteractiveToken")
+        self.assertEqual(task.findtext("t:Settings/t:MultipleInstancesPolicy", namespaces=NS), "Queue")
+        self.assertEqual(task.findtext("t:Settings/t:ExecutionTimeLimit", namespaces=NS), "PT5M")
+        self.assertEqual(task.findtext("t:Actions/t:Exec/t:Command", namespaces=NS), install.CONHOST)
+        self.assertEqual(
+            task.findtext("t:Actions/t:Exec/t:Arguments", namespaces=NS),
+            f"--headless {install.WSL} -d Ubuntu --exec systemctl --user start --no-block windows-lock.target",
+        )
+
+    def test_logon_idle_and_resume_triggers(self):
+        """
+        test_logon_idle_and_resume_triggers
+
+        logon is a LogonTrigger, idle an IdleTrigger that keeps running when
+        the user returns, and resume the Power-Troubleshooter wake event.
+        """
+        tasks = self.tasks()
+        self.assertEqual(self.triggers(tasks["windows-logon"][1]), ["LogonTrigger"])
+        idle = tasks["windows-idle"][1]
+        self.assertEqual(self.triggers(idle), ["IdleTrigger"])
+        self.assertEqual(idle.findtext("t:Settings/t:IdleSettings/t:StopOnIdleEnd", namespaces=NS), "false")
+        self.assertIsNone(tasks["windows-lock"][1].find("t:Settings/t:IdleSettings", NS))
+        subscription = tasks["windows-resume"][1].findtext("t:Triggers/t:EventTrigger/t:Subscription", namespaces=NS)
+        self.assertEqual(subscription, install.event_subscription("System", install.WAKE_QUERY))
+
+    def test_event_rule_task_and_query(self):
+        """
+        test_event_rule_task_and_query
+
+        A rule becomes an event-triggered task on its log; its query is built
+        from source and/or id, or taken as given.
+        """
+        task = self.tasks(rules=(RULE,))["windows-event-ps-start"][1]
+        subscription = ET.fromstring(task.findtext("t:Triggers/t:EventTrigger/t:Subscription", namespaces=NS))
+        self.assertEqual(subscription.find("Query").get("Path"), "Windows PowerShell")
+        self.assertEqual(subscription.findtext("Query/Select"), "*[System[EventID=400]]")
+        self.assertIn("windows-event-ps-start.target", task.findtext("t:Actions/t:Exec/t:Arguments", namespaces=NS))
+        for rule, query in (
+            (dataclasses.replace(RULE, source="Src", id=None), "*[System[Provider[@Name='Src']]]"),
+            (dataclasses.replace(RULE, source="Src"), "*[System[Provider[@Name='Src'] and EventID=400]]"),
+            (dataclasses.replace(RULE, id=None, query="*[System[Level=2]]"), "*[System[Level=2]]"),
+        ):
+            self.assertEqual(install.rule_query(rule), query)
+
     def test_update_task_updates_then_starts_the_start_task(self):
         """
         test_update_task_updates_then_starts_the_start_task
@@ -457,124 +525,104 @@ class TaskDefinitionTest(unittest.TestCase):
         elevated, task = self.tasks()["Update WSL2"]
         self.assertTrue(elevated)
         self.assertEqual(task.findtext("t:Principals/t:Principal/t:RunLevel", namespaces=NS), "HighestAvailable")
-        self.assertEqual(task.findtext("t:Principals/t:Principal/t:LogonType", namespaces=NS), "InteractiveToken")
-        self.assertEqual(task.findtext("t:Triggers/t:LogonTrigger/t:UserId", namespaces=NS), USER)
-        self.assertEqual(task.findtext("t:Triggers/t:EventTrigger/t:Subscription", namespaces=NS), install.WAKE_QUERY)
+        self.assertEqual(self.triggers(task), ["LogonTrigger", "EventTrigger"])
         self.assertEqual(task.findtext("t:Settings/t:ExecutionTimeLimit", namespaces=NS), "PT1H")
         actions = [(a.findtext("t:Command", namespaces=NS), a.findtext("t:Arguments", namespaces=NS))
                    for a in task.findall("t:Actions/t:Exec", NS)]
         self.assertEqual(actions, [
             (install.WSL, "--update"),
-            (install.SCHTASKS, '/run /tn "\\wsl2-windows-events\\Start WSL2"'),
+            (install.SCHTASKS, '/run /tn "\\wsl2-systemd-windows-bridge\\Start WSL2"'),
         ])
 
-    def test_start_task_keeps_wsl_running_unelevated(self):
+    def test_start_task_keeps_wsl_running(self):
         """
-        test_start_task_keeps_wsl_running_unelevated
+        test_start_task_keeps_wsl_running
 
-        Not elevated, no time limit, no second instance, battery-independent,
-        and no triggers of its own: the update task starts it.
+        Not elevated, no time limit, no second instance; no triggers of its
+        own when the update task starts it, logon and wake otherwise.
         """
         elevated, task = self.tasks()["Start WSL2"]
         self.assertFalse(elevated)
-        self.assertEqual(task.findtext("t:Principals/t:Principal/t:RunLevel", namespaces=NS), "LeastPrivilege")
-        self.assertIsNone(task.find("t:Triggers", NS))
-        task_settings = {s.tag.split("}")[1]: s.text for s in task.find("t:Settings", NS)}
-        self.assertEqual(task_settings, {
-            "MultipleInstancesPolicy": "IgnoreNew", "DisallowStartIfOnBatteries": "false",
-            "StopIfGoingOnBatteries": "false", "ExecutionTimeLimit": "PT0S",
-        })
+        self.assertEqual(self.triggers(task), [])
+        self.assertEqual(task.findtext("t:Settings/t:MultipleInstancesPolicy", namespaces=NS), "IgnoreNew")
+        self.assertEqual(task.findtext("t:Settings/t:ExecutionTimeLimit", namespaces=NS), "PT0S")
         self.assertEqual(
             task.findtext("t:Actions/t:Exec/t:Arguments", namespaces=NS),
             f"--headless {install.WSL} --exec /usr/bin/sleep infinity",
         )
+        without_update = self.tasks(update=False)
+        self.assertNotIn("Update WSL2", without_update)
+        self.assertEqual(self.triggers(without_update["Start WSL2"][1]), ["LogonTrigger", "EventTrigger"])
 
-    def test_without_update_the_start_task_has_both_triggers(self):
+    def test_without_keepalive_only_trigger_tasks_remain(self):
         """
-        test_without_update_the_start_task_has_both_triggers
+        test_without_keepalive_only_trigger_tasks_remain
 
-        update = false: one task, triggered on logon and wake.
+        keepalive = false drops the start and update tasks.
         """
-        tasks = self.tasks(update=False)
-        self.assertEqual(list(tasks), ["Start WSL2"])
-        triggers = [t.tag.split("}")[1] for t in tasks["Start WSL2"][1].find("t:Triggers", NS)]
-        self.assertEqual(triggers, ["LogonTrigger", "EventTrigger"])
+        names = list(self.tasks(keepalive=False, update=False))
+        self.assertEqual(names, [f"windows-{trigger}" for trigger in settings.TRIGGERS])
 
-    def test_distro_is_passed_to_wsl(self):
+    def test_powershell_scripts_go_through_stdin(self):
         """
-        test_distro_is_passed_to_wsl
+        test_powershell_scripts_go_through_stdin
 
-        A configured distro is selected with -d.
-        """
-        task = self.tasks(distro="Ubuntu")["Start WSL2"][1]
-        self.assertIn(" -d Ubuntu --exec ", task.findtext("t:Actions/t:Exec/t:Arguments", namespaces=NS))
-
-    def test_elevated_command_wraps_the_script_and_fits_a_command_line(self):
-        """
-        test_elevated_command_wraps_the_script_and_fits_a_command_line
-
-        Elevated, the script runs inside Start-Process -Verb RunAs; the full
-        registration still fits Windows' 32767-character command line.
+        Non-elevated, the script is stdin to a fixed bootstrap command, so
+        its size never reaches the command line. Elevated, it is embedded for
+        a temp file run by Start-Process -Verb RunAs.
         """
         script = install.register_script(DEFAULTS.folder, install.windows_tasks(DEFAULTS, USER))
-        fake = FakeRun()
-        patch_powershell = mock.patch.object(install.settings, "powershell", return_value=FAKE_POWERSHELL)
-        patch_powershell.start()
-        self.addCleanup(patch_powershell.stop)
-        with mock.patch.object(install.subprocess, "run", fake):
-            install.powershell(script, "register", elevated=True)
-        self.assertTrue(fake.calls[0][1])
-        self.assertIn(script, fake.calls[0][2])
-        with mock.patch.object(install.subprocess, "run") as run:
+        with mock.patch.object(install.settings, "powershell", return_value=FAKE_POWERSHELL), \
+                mock.patch.object(install.subprocess, "run") as run:
             run.return_value = SimpleNamespace(returncode=0, stdout="", stderr="")
+            install.powershell(script, "register")
+            self.assertEqual(run.call_args.args[0], [FAKE_POWERSHELL, "-NoProfile", "-NonInteractive", "-Command", install.BOOTSTRAP])
+            self.assertIn(script, run.call_args.kwargs["input"])
+            self.assertTrue(run.call_args.kwargs["input"].endswith("exit 0"))
             install.powershell(script, "register", elevated=True)
-        outer = decode(run.call_args.args[0][-1])
+            outer = run.call_args.kwargs["input"]
         self.assertIn("-Verb RunAs", outer)
-        self.assertLess(len(" ".join(run.call_args.args[0][1:])), 32767)
+        self.assertIn("-File", outer)
+        inner = base64.b64decode(re.search(r"FromBase64String\('([^']+)'\)", outer).group(1)).decode()
+        self.assertIn(script, inner)
 
-    def test_quote_escapes_for_execstart(self):
+    def test_probe_and_unregister_scripts(self):
         """
-        test_quote_escapes_for_execstart
+        test_probe_and_unregister_scripts
 
-        Spaces survive in quotes; backslashes, quotes, and % are escaped.
+        The probe looks up the folder in COM form and each task in it;
+        unregister goes newest first and deletes only a created folder.
         """
-        self.assertEqual(install.quote(Path('/a b/c"d%e\\f')), '"/a b/c\\"d%%e\\\\f"')
+        probe = install.probe_script("\\Custom\\", ["a", "b"])
+        self.assertIn("GetFolder('\\Custom')", probe)
+        self.assertIn("GetTask('b')", probe)
+        self.assertIn("GetFolder('\\')", install.probe_script("\\", ["a"]))
+        script = install.unregister_script("\\Custom\\", ["a", "b"], remove_folder=False)
+        self.assertLess(script.index("'b'"), script.index("'a'"))
+        self.assertNotIn("DeleteFolder", script)
 
-    def test_service_unit_runs_the_bridge_and_does_not_restart_on_config_errors(self):
+    def test_every_trigger_has_exactly_one_target_file(self):
         """
-        test_service_unit_runs_the_bridge_and_does_not_restart_on_config_errors
+        test_every_trigger_has_exactly_one_target_file
 
-        The generated unit starts the bridge with `run`, restarts it, and
-        stops restarting on exit status 2.
+        units/ holds a windows-<trigger>.target for each trigger and nothing else.
         """
-        unit = install.render_service("/usr/bin/python3", Path("/opt/some dir/wsl2-windows-events.py"))
-        self.assertIn('ExecStart="/usr/bin/python3" "/opt/some dir/wsl2-windows-events.py" run\n', unit)
-        for line in ("Restart=always", "RestartPreventExitStatus=2", "WantedBy=default.target"):
-            self.assertIn(line + "\n", unit)
+        names = {path.name for path in install.UNIT_DIR.iterdir()}
+        self.assertEqual(names, set(TARGETS))
 
     @unittest.skipUnless(shutil.which("systemd-analyze"), "systemd-analyze not installed")
-    def test_service_unit_verifies(self):
+    def test_unit_files_verify(self):
         """
-        test_service_unit_verifies
+        test_unit_files_verify
 
-        systemd-analyze accepts the unit generated for this checkout.
+        systemd-analyze accepts every trigger target and a generated rule target.
         """
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "wsl2-windows-events.service"
-            path.write_text(install.render_service(sys.executable, install.SCRIPT))
-            result = subprocess.run(["systemd-analyze", "--user", "verify", str(path)], capture_output=True, text=True)
+            rule_target = Path(tmp) / "windows-event-ps-start.target"
+            rule_target.write_text(install.render_rule_target(RULE))
+            units = [str(path) for path in sorted(install.UNIT_DIR.iterdir())] + [str(rule_target)]
+            result = subprocess.run(["systemd-analyze", "--user", "verify", *units], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-
-    def test_probe_checks_the_folder_and_each_name(self):
-        """
-        test_probe_checks_the_folder_and_each_name
-
-        The probe looks up the folder in COM form and each task in it.
-        """
-        script = install.probe_script("\\Custom\\", ["Start WSL2", "Update WSL2"])
-        self.assertIn("GetFolder('\\Custom')", script)
-        self.assertIn("GetTask('Update WSL2')", script)
-        self.assertIn("GetFolder('\\')", install.probe_script("\\", ["Start WSL2"]))
 
 
 if __name__ == "__main__":

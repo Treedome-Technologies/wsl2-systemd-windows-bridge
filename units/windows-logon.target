@@ -1,0 +1,2 @@
+[Unit]
+Description=Windows user logged on (wsl2-systemd-windows-bridge)

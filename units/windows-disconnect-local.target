@@ -1,0 +1,2 @@
+[Unit]
+Description=Windows session disconnected from the console (wsl2-systemd-windows-bridge)

@@ -1,2 +1,2 @@
 [Unit]
-Description=Windows woke from sleep (wsl2-windows-events)
+Description=Windows woke from sleep (wsl2-systemd-windows-bridge)

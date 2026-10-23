@@ -1,0 +1,2 @@
+[Unit]
+Description=Windows became idle (wsl2-systemd-windows-bridge)

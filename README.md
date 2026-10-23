@@ -1,22 +1,32 @@
-# wsl2-windows-events
+# wsl2-systemd-windows-bridge
 
-Makes Windows session and power events available to systemd in WSL2. A user
-service listens for them through WSL interop and starts a matching user
-target, so any of your own units can run on, say, unlock or wake without
-this tool knowing about them. It also sets up the Windows scheduled tasks
-that start WSL at logon and on wake and keep it running.
+Lets systemd in WSL2 replace Windows Task Scheduler. Each Windows trigger you
+would use in Task Scheduler (lock, unlock, logon, wake, idle, Remote Desktop
+connect, an event-log entry, ...) starts a matching systemd user target in
+WSL, so your own units run on it with a plain `WantedBy=`. It also keeps WSL
+running from logon, so those units and any other user services are up.
 
-| Target | Started when |
+| Target | Task Scheduler trigger |
 |---|---|
-| `windows-lock.target` | the workstation is locked |
-| `windows-unlock.target` | the workstation is unlocked |
-| `windows-suspend.target` | Windows is going to sleep |
-| `windows-resume.target` | Windows wakes from sleep |
+| `windows-logon.target` | At log on |
+| `windows-lock.target` | On workstation lock |
+| `windows-unlock.target` | On workstation unlock |
+| `windows-connect-local.target` | On connection to user session (local) |
+| `windows-disconnect-local.target` | On disconnect from user session (local) |
+| `windows-connect-remote.target` | On connection to user session (remote) |
+| `windows-disconnect-remote.target` | On disconnect from user session (remote) |
+| `windows-idle.target` | On idle |
+| `windows-resume.target` | On an event: wake from sleep |
+| `windows-event-<name>.target` | On an event: your own rules in `config.toml` |
 
-For Windows sign-in, use `default.target`: the scheduled task starts WSL at
-logon. For sign-out and shutdown, use systemd's own stopping (for example
-`ExecStop=` on a running service): both end WSL, which shuts systemd down
-normally.
+The rest of Task Scheduler is covered by systemd itself:
+
+- **On a schedule:** systemd timers (`OnCalendar=`).
+- **Sign-out and shutdown:** both end WSL, which shuts systemd down normally,
+  so use `ExecStop=` on a running service.
+
+There is no trigger for going to sleep (Task Scheduler cannot run anything
+before sleep either), and none for Windows startup before anyone signs in.
 
 ## Requirements
 
@@ -28,10 +38,12 @@ interop on (the default). WSL1 is not supported.
 Everything is enabled by default and `config.toml` is optional. To change
 something, copy `config.example.toml` to `config.toml` and edit it:
 
-- `[events]` turns individual events off.
-- `[tasks]` controls the Windows scheduled tasks: whether to create them,
-  their Task Scheduler folder (default `\wsl2-windows-events\`) and names,
-  the distro, and whether to run `wsl --update` before starting WSL.
+- `[triggers]` turns individual triggers off.
+- `[tasks]` sets the Task Scheduler folder (default
+  `\wsl2-systemd-windows-bridge\`), the distro, and the tasks that keep WSL
+  running, with an optional `wsl --update` before it starts.
+- `[[event_rule]]` adds your own event-log triggers, by log plus source
+  and/or event ID, or an XPath query.
 
 ## Install
 
@@ -40,9 +52,10 @@ something, copy `config.example.toml` to `config.toml` and edit it:
 ./install.py uninstall
 ```
 
-Install links the event targets, enables and starts the service, turns on
-linger, and creates the scheduled tasks. Uninstall undoes exactly what
-install did. To apply a changed `config.toml`, uninstall, then install again.
+Install links the targets, turns on linger, and creates one Windows task per
+trigger and rule (plus the keep-alive tasks) in the Task Scheduler folder.
+Uninstall undoes exactly what install did. To apply a changed `config.toml`,
+uninstall, then install again.
 
 - With `update = true` (the default), install and uninstall show one UAC
   prompt, because the update task runs with highest privileges.
@@ -50,7 +63,7 @@ install did. To apply a changed `config.toml`, uninstall, then install again.
 - Linger is turned on only if it was off, and turned off on uninstall only if
   install turned it on.
 
-## Reacting to an event
+## Reacting to a trigger
 
 Add the targets to your unit's `[Install]` section and enable it:
 
@@ -60,17 +73,19 @@ Type=oneshot
 ExecStart=/path/to/your-script
 
 [Install]
-WantedBy=default.target windows-unlock.target windows-resume.target
+WantedBy=windows-unlock.target windows-resume.target
 ```
 
-Your unit runs every time the event happens. To try it without locking the
+Your unit runs every time the trigger fires. To try it without locking the
 screen: `systemctl --user start windows-unlock.target`.
 
 ## Logs
 
 ```bash
-journalctl --user -u wsl2-windows-events.service -f
+journalctl --user -u 'windows-*.target' -u your-unit.service -f
 ```
+
+The Windows side is in Task Scheduler's history for each task.
 
 ## Tests
 

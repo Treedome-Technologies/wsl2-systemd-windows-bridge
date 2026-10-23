@@ -1,0 +1,2 @@
+[Unit]
+Description=Windows session connected at the console (wsl2-systemd-windows-bridge)

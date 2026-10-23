@@ -1,0 +1,2 @@
+[Unit]
+Description=Windows session connected remotely (wsl2-systemd-windows-bridge)

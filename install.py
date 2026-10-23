@@ -2,30 +2,30 @@
 """
 install
 
-Installs or removes wsl2-windows-events as configured by config.toml
+Installs or removes wsl2-systemd-windows-bridge as configured by config.toml
 (optional; see config.example.toml, where everything is enabled by default).
 Each step is recorded in STATE_FILE before it is taken, and uninstall
 reverses the recorded steps in reverse order, so it removes exactly what
 install did even if config.toml changed in between:
 
   install                                       uninstall
-  systemctl --user link <each enabled target>   (Windows) unregister the tasks, and
-  write the service unit, then                    the folder if install created it
-    systemctl --user enable --now <service>       and it is now empty
-  loginctl enable-linger (only if it was off)   loginctl disable-linger (only if
-  (Windows) register the tasks                    install turned it on)
-                                                systemctl --user stop, disable <service>,
-                                                  then delete the service unit
-                                                systemctl --user stop, disable <each target>
+  systemctl --user link <each trigger target>   (Windows) unregister the tasks, and
+  write and link a target per event rule          the folder if install created it
+  loginctl enable-linger (only if it was off)     and it is now empty
+  (Windows) register the tasks                  loginctl disable-linger (only if
+                                                  install turned it on)
+                                                systemctl --user stop, disable <each target>,
+                                                  then delete the generated rule targets
 
-The service unit is generated (not kept in git) so its ExecStart names this
-checkout's location and the Python running the install.
+Windows tasks, all in one Task Scheduler folder:
+- one per enabled trigger and per event rule, running
+  `wsl.exe --exec systemctl --user start --no-block windows-<name>.target`;
+- with keepalive, a start task running `wsl.exe --exec sleep infinity` so
+  WSL starts and stays up (it does nothing while that keep-alive runs);
+- with update, an elevated update task that runs `wsl --update` on logon and
+  wake and then starts the start task, which then has no triggers of its own;
+  without update, the start task has the logon and wake triggers itself.
 
-Windows tasks: the start task runs `wsl.exe --exec sleep infinity` so WSL
-starts and stays up, and does nothing while that keep-alive is running.
-With update enabled, an elevated update task runs `wsl --update` on logon and
-wake and then starts the start task, which has no triggers of its own;
-without it, the start task has the logon and wake triggers itself.
 Tasks are registered and unregistered through PowerShell over WSL interop,
 elevated (one UAC prompt) only when the update task is involved. Install
 refuses to replace an existing task.
@@ -56,8 +56,7 @@ import settings
 
 PROJECT_DIR = Path(__file__).resolve().parent
 UNIT_DIR = PROJECT_DIR / "units"
-SCRIPT = PROJECT_DIR / "wsl2-windows-events.py"
-SERVICE_FILE = PROJECT_DIR / "wsl2-windows-events.service"
+GENERATED_DIR = PROJECT_DIR / "generated"
 STATE_FILE = PROJECT_DIR / "install-state.json"
 
 # Windows looks these up in its system folder, so no path is needed.
@@ -66,14 +65,32 @@ CONHOST = "conhost.exe"
 SCHTASKS = "schtasks.exe"
 
 TASK_NS = "http://schemas.microsoft.com/windows/2004/02/mit/task"
-WAKE_QUERY = (
-    '<QueryList><Query Id="0" Path="System"><Select Path="System">'
-    "*[System[Provider[@Name='Microsoft-Windows-Power-Troubleshooter'] and EventID=1]]"
-    "</Select></Query></QueryList>"
+
+# "The system has returned from a low power state."
+WAKE_QUERY = "*[System[Provider[@Name='Microsoft-Windows-Power-Troubleshooter'] and EventID=1]]"
+
+# Task Scheduler session-state trigger for each session trigger.
+SESSION_STATES = {
+    "lock": "SessionLock",
+    "unlock": "SessionUnlock",
+    "connect-local": "ConsoleConnect",
+    "disconnect-local": "ConsoleDisconnect",
+    "connect-remote": "RemoteConnect",
+    "disconnect-remote": "RemoteDisconnect",
+}
+
+# Reads the whole script from stdin and runs it: no command-line length limit,
+# no quoting, and multi-line constructs work (unlike `-Command -`).
+BOOTSTRAP = (
+    "[Console]::InputEncoding = [Text.Encoding]::UTF8; "
+    "[Console]::OutputEncoding = [Text.Encoding]::UTF8; "
+    "Invoke-Expression ([Console]::In.ReadToEnd())"
 )
 
-# An elevated PowerShell cannot send output back, so it leaves its error here.
-ERROR_LOG = r"$env:TEMP\wsl2-windows-events-install.log"
+# An elevated PowerShell cannot read the caller's stdin or send output back,
+# so it runs its script from a file and leaves its error in another.
+ELEVATED_SCRIPT = "(Join-Path $env:TEMP 'wsl2-systemd-windows-bridge-install.ps1')"
+ELEVATED_ERROR = "(Join-Path $env:TEMP 'wsl2-systemd-windows-bridge-install.log')"
 
 log = logging.getLogger(__name__)
 
@@ -82,7 +99,7 @@ log = logging.getLogger(__name__)
 ######################################################################################
 
 
-def run(args, required=True, label=None):
+def run(args, required=True, label=None, stdin=None):
     """
     run
 
@@ -93,12 +110,13 @@ def run(args, required=True, label=None):
         args (list): The command line.
         required (bool): Whether a non-zero exit raises RuntimeError.
         label (str): What to call the command in the log, instead of its arguments.
+        stdin (str): Text to pass on standard input.
 
     Returns:
         subprocess.CompletedProcess: The result.
     """
     command = label or " ".join(args)
-    result = subprocess.run(args, capture_output=True, text=True)
+    result = subprocess.run(args, input=stdin, capture_output=True, text=True, encoding="utf-8")
     error = (result.stderr or result.stdout).strip()
     if result.returncode == 0:
         log.info("Ran %s", command)
@@ -109,74 +127,13 @@ def run(args, required=True, label=None):
     return result
 
 
-def encode(script):
-    """
-    encode
-
-    Encodes a PowerShell script for -EncodedCommand (base64 of UTF-16LE).
-
-    Args:
-        script (str): The script.
-
-    Returns:
-        str: The encoded script.
-    """
-    return base64.b64encode(script.encode("utf-16-le")).decode("ascii")
-
-
-def quote(path):
-    """
-    quote
-
-    Quotes a path for a unit file's ExecStart: double quotes with backslashes
-    and quotes escaped, and % doubled so it is not read as a specifier.
-
-    Args:
-        path (Path): The path.
-
-    Returns:
-        str: The quoted path.
-    """
-    text = str(path).replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
-    return f'"{text}"'
-
-
-def render_service(python, script):
-    """
-    render_service
-
-    Builds the service unit.
-
-    Args:
-        python (str): Python interpreter.
-        script (Path): The bridge script.
-
-    Returns:
-        str: The unit file contents.
-    """
-    return (
-        "[Unit]\n"
-        "Description=Publish Windows session and power events as systemd targets\n"
-        "\n"
-        "[Service]\n"
-        f"ExecStart={quote(python)} {quote(script)} run\n"
-        "Restart=always\n"
-        "RestartSec=30\n"
-        "# 2 = invalid config.toml: restarting would only fail again.\n"
-        "RestartPreventExitStatus=2\n"
-        "\n"
-        "[Install]\n"
-        "WantedBy=default.target\n"
-    )
-
-
 def powershell(script, label, elevated=False, required=True):
     """
     powershell
 
-    Runs a PowerShell script on Windows. Elevated, it is started with
-    Start-Process -Verb RunAs (a UAC prompt) and reports failure through
-    ERROR_LOG, since its output cannot be captured.
+    Runs a PowerShell script on Windows, fed through stdin. Elevated, the
+    script is written to a temp file and started with Start-Process -Verb
+    RunAs (a UAC prompt); it reports failure through a second temp file.
 
     Args:
         script (str): The script; it stops at the first error.
@@ -192,31 +149,85 @@ def powershell(script, label, elevated=False, required=True):
     # powershell.exe exit 1.
     prefix = "$ErrorActionPreference = 'Stop'\n$ProgressPreference = 'SilentlyContinue'\n"
     if elevated:
-        inner = prefix + f"try {{\n{script}\n}} catch {{\n$_ | Out-String | Set-Content -Path {ERROR_LOG}\nexit 1\n}}\nexit 0"
-        script = (
-            "$p = Start-Process powershell.exe -Verb RunAs -Wait -PassThru -WindowStyle Hidden "
-            f"-ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','{encode(inner)}'\n"
-            f"if ($p.ExitCode) {{ Get-Content -Path {ERROR_LOG}; Remove-Item -Path {ERROR_LOG}; exit 1 }}"
+        inner = (
+            prefix
+            + f"try {{\n{script}\n}} catch {{\n$_ | Out-String | Set-Content -Path {ELEVATED_ERROR}\nexit 1\n}}\nexit 0"
         )
-    command = [settings.powershell(), "-NoProfile", "-NonInteractive", "-EncodedCommand", encode(prefix + script + "\nexit 0")]
-    return run(command, required, label + (" (elevated)" if elevated else ""))
+        encoded = base64.b64encode(inner.encode("utf-8")).decode("ascii")
+        script = (
+            f"$script = {ELEVATED_SCRIPT}\n"
+            f"[IO.File]::WriteAllText($script, [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{encoded}')), "
+            "[Text.UTF8Encoding]::new($true))\n"
+            "try {\n"
+            "$p = Start-Process powershell.exe -Verb RunAs -Wait -PassThru -WindowStyle Hidden "
+            "-ArgumentList ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"' + $script + '\"')\n"
+            "} finally { Remove-Item -Path $script -ErrorAction SilentlyContinue }\n"
+            f"if ($p.ExitCode) {{ Get-Content -Path {ELEVATED_ERROR}; Remove-Item -Path {ELEVATED_ERROR}; exit 1 }}"
+        )
+    command = [settings.powershell(), "-NoProfile", "-NonInteractive", "-Command", BOOTSTRAP]
+    return run(command, required, label + (" (elevated)" if elevated else ""), prefix + script + "\nexit 0")
 
 
-def task_xml(user, description, triggers, elevated, time_limit, actions):
+def event_subscription(log_name, query):
+    """
+    event_subscription
+
+    Builds a Task Scheduler event-trigger subscription (an event-log QueryList).
+
+    Args:
+        log_name (str): Event log, e.g. "System".
+        query (str): XPath filter for events in that log.
+
+    Returns:
+        str: The subscription XML.
+    """
+    query_list = ET.Element("QueryList")
+    query_element = ET.SubElement(query_list, "Query", Id="0", Path=log_name)
+    ET.SubElement(query_element, "Select", Path=log_name).text = query
+    return ET.tostring(query_list, encoding="unicode")
+
+
+def rule_query(rule):
+    """
+    rule_query
+
+    The XPath filter for an event rule: its own query, or one built from its
+    source and/or id.
+
+    Args:
+        rule (settings.Rule): The rule.
+
+    Returns:
+        str: The XPath filter.
+    """
+    if rule.query:
+        return rule.query
+    conditions = []
+    if rule.source:
+        conditions.append(f"Provider[@Name='{rule.source}']")
+    if rule.id is not None:
+        conditions.append(f"EventID={rule.id}")
+    return f"*[System[{' and '.join(conditions)}]]"
+
+
+def task_xml(user, description, triggers, elevated, time_limit, actions, instances="IgnoreNew"):
     """
     task_xml
 
     Builds a Task Scheduler task definition: runs as `user` only while they
-    are logged on, never starts a second instance, and ignores battery state.
+    are logged on, and ignores battery state.
 
     Args:
         user (str): Windows account (DOMAIN\\name).
         description (str): Task description.
-        triggers (list): "logon" and/or "wake" (the Power-Troubleshooter event
-            1); empty for a task only started by another task.
+        triggers (list): Trigger tuples: ("logon",), ("idle",),
+            ("session", <state change>), or ("event", <subscription>); empty
+            for a task only started by another task.
         elevated (bool): Run with highest privileges.
         time_limit (str): ISO 8601 duration; "PT0S" for no limit.
         actions (list): (program, arguments) pairs, run in order.
+        instances (str): MultipleInstancesPolicy when it is triggered again
+            while running.
 
     Returns:
         str: The task XML.
@@ -224,23 +235,34 @@ def task_xml(user, description, triggers, elevated, time_limit, actions):
     task = ET.Element("Task", version="1.2", xmlns=TASK_NS)
     ET.SubElement(ET.SubElement(task, "RegistrationInfo"), "Description").text = description
     trigger_list = ET.SubElement(task, "Triggers") if triggers else None
-    for trigger in triggers:
-        if trigger == "logon":
+    for kind, *value in triggers:
+        if kind == "logon":
             ET.SubElement(ET.SubElement(trigger_list, "LogonTrigger"), "UserId").text = user
+        elif kind == "idle":
+            ET.SubElement(trigger_list, "IdleTrigger")
+        elif kind == "session":
+            trigger = ET.SubElement(trigger_list, "SessionStateChangeTrigger")
+            ET.SubElement(trigger, "UserId").text = user
+            ET.SubElement(trigger, "StateChange").text = value[0]
         else:
-            ET.SubElement(ET.SubElement(trigger_list, "EventTrigger"), "Subscription").text = WAKE_QUERY
+            ET.SubElement(ET.SubElement(trigger_list, "EventTrigger"), "Subscription").text = value[0]
     principal = ET.SubElement(ET.SubElement(task, "Principals"), "Principal", id="Author")
     ET.SubElement(principal, "UserId").text = user
     ET.SubElement(principal, "LogonType").text = "InteractiveToken"
     ET.SubElement(principal, "RunLevel").text = "HighestAvailable" if elevated else "LeastPrivilege"
     task_settings = ET.SubElement(task, "Settings")
     for key, value in (
-        ("MultipleInstancesPolicy", "IgnoreNew"),
+        ("MultipleInstancesPolicy", instances),
         ("DisallowStartIfOnBatteries", "false"),
         ("StopIfGoingOnBatteries", "false"),
         ("ExecutionTimeLimit", time_limit),
     ):
         ET.SubElement(task_settings, key).text = value
+    if ("idle",) in triggers:
+        # Otherwise Task Scheduler stops the task as soon as the user is back.
+        idle = ET.SubElement(task_settings, "IdleSettings")
+        ET.SubElement(idle, "StopOnIdleEnd").text = "false"
+        ET.SubElement(idle, "RestartOnIdle").text = "false"
     action_list = ET.SubElement(task, "Actions", Context="Author")
     for program, arguments in actions:
         action = ET.SubElement(action_list, "Exec")
@@ -253,8 +275,8 @@ def windows_tasks(config, user):
     """
     windows_tasks
 
-    Defines the tasks for the configuration: the start task, plus the
-    elevated update task when update is enabled.
+    Defines the tasks for the configuration: one per trigger and event rule,
+    plus the keep-alive start task and the elevated update task if enabled.
 
     Args:
         config (settings.Settings): The configuration.
@@ -264,19 +286,55 @@ def windows_tasks(config, user):
         list: (name, elevated, xml) per task, in registration order.
     """
     distro = f"-d {config.distro} " if config.distro else ""
-    start = (config.start_task_name, False, task_xml(
-        user, "Starts WSL and keeps it running (wsl2-windows-events).",
-        [] if config.update else ["logon", "wake"], False, "PT0S",
-        [(CONHOST, f"--headless {WSL} {distro}--exec /usr/bin/sleep infinity")],
-    ))
-    if not config.update:
-        return [start]
-    update = (config.update_task_name, True, task_xml(
-        user, "Updates WSL, then starts the start task (wsl2-windows-events).",
-        ["logon", "wake"], True, "PT1H",
-        [(WSL, "--update"), (SCHTASKS, f'/run /tn "{config.folder}{config.start_task_name}"')],
-    ))
-    return [start, update]
+    wake = ("event", event_subscription("System", WAKE_QUERY))
+
+    def fire(name, triggers):
+        target = f"{name}.target"
+        return (name, False, task_xml(
+            user, f"Starts {target} in WSL (wsl2-systemd-windows-bridge).", triggers, False, "PT5M",
+            [(CONHOST, f"--headless {WSL} {distro}--exec systemctl --user start --no-block {target}")], "Queue",
+        ))
+
+    tasks = []
+    for trigger in config.triggers:
+        if trigger in SESSION_STATES:
+            triggers = [("session", SESSION_STATES[trigger])]
+        elif trigger == "resume":
+            triggers = [wake]
+        else:
+            triggers = [(trigger,)]
+        tasks.append(fire(f"windows-{trigger}", triggers))
+    for rule in config.rules:
+        tasks.append(fire(f"windows-event-{rule.name}", [("event", event_subscription(rule.log, rule_query(rule)))]))
+
+    if config.keepalive:
+        tasks.append((config.start_task_name, False, task_xml(
+            user, "Starts WSL and keeps it running (wsl2-systemd-windows-bridge).",
+            [] if config.update else [("logon",), wake], False, "PT0S",
+            [(CONHOST, f"--headless {WSL} {distro}--exec /usr/bin/sleep infinity")],
+        )))
+        if config.update:
+            tasks.append((config.update_task_name, True, task_xml(
+                user, "Updates WSL, then starts the start task (wsl2-systemd-windows-bridge).",
+                [("logon",), wake], True, "PT1H",
+                [(WSL, "--update"), (SCHTASKS, f'/run /tn "{config.folder}{config.start_task_name}"')],
+            )))
+    return tasks
+
+
+def render_rule_target(rule):
+    """
+    render_rule_target
+
+    Builds the target unit for an event rule.
+
+    Args:
+        rule (settings.Rule): The rule.
+
+    Returns:
+        str: The unit file contents.
+    """
+    return f"[Unit]\nDescription=Windows event rule {rule.name} (wsl2-systemd-windows-bridge)\n"
 
 
 def folder_path(folder):
@@ -394,7 +452,7 @@ def install():
     try:
         config = settings.load()
         tasks, folder_exists = [], True
-        if config.tasks:
+        if config.triggers or config.rules or config.keepalive:
             user = powershell("[Security.Principal.WindowsIdentity]::GetCurrent().Name", "read the Windows user")
             tasks = windows_tasks(config, user.stdout.strip())
             found = powershell(probe_script(config.folder, [name for name, _, _ in tasks]), "check for existing tasks")
@@ -408,32 +466,39 @@ def install():
         log.error("%s", exc)
         return 1
 
-    state = {"targets": [], "service": False, "linger": False, "tasks": None}
+    state = {"targets": [], "generated": [], "linger": False, "tasks": None}
     try:
         save_state(state)
-        for event in config.events:
-            target = f"windows-{event}.target"
+        for trigger in config.triggers:
+            target = f"windows-{trigger}.target"
             state["targets"].append(target)
             save_state(state)
             run(["systemctl", "--user", "link", str(UNIT_DIR / target)])
-        state["service"] = True
-        save_state(state)
-        SERVICE_FILE.write_text(render_service(sys.executable, SCRIPT), encoding="utf-8")
-        run(["systemctl", "--user", "enable", "--now", str(SERVICE_FILE)])
+        for rule in config.rules:
+            target = f"windows-event-{rule.name}.target"
+            path = GENERATED_DIR / target
+            state["generated"].append(str(path))
+            save_state(state)
+            GENERATED_DIR.mkdir(exist_ok=True)
+            path.write_text(render_rule_target(rule), encoding="utf-8")
+            state["targets"].append(target)
+            save_state(state)
+            run(["systemctl", "--user", "link", str(path)])
         linger = run(["loginctl", "show-user", getpass.getuser(), "--property=Linger", "--value"])
         if linger.stdout.strip() != "yes":
             state["linger"] = True
             save_state(state)
             run(["loginctl", "enable-linger"])
         if tasks:
+            elevated = any(task_elevated for _, task_elevated, _ in tasks)
             state["tasks"] = {
                 "folder": config.folder,
                 "names": [name for name, _, _ in tasks],
-                "elevated": config.update,
+                "elevated": elevated,
                 "created_folder": not folder_exists,
             }
             save_state(state)
-            powershell(register_script(config.folder, tasks), "register the Windows tasks", elevated=config.update)
+            powershell(register_script(config.folder, tasks), "register the Windows tasks", elevated=elevated)
     except (settings.SettingsError, RuntimeError, OSError) as exc:
         log.error("Install failed: %s; rolling back", exc)
         uninstall()
@@ -471,13 +536,13 @@ def uninstall():
             log.warning("Could not unregister the Windows tasks: %s", exc)
     if state["linger"] and run(["loginctl", "disable-linger"], required=False).returncode:
         log.warning("Linger is still on; turn it off with: loginctl disable-linger")
-    if state["service"]:
-        run(["systemctl", "--user", "stop", SERVICE_FILE.name], required=False)
-        run(["systemctl", "--user", "disable", SERVICE_FILE.name], required=False)
-        SERVICE_FILE.unlink(missing_ok=True)
     for target in reversed(state["targets"]):
         run(["systemctl", "--user", "stop", target], required=False)
         run(["systemctl", "--user", "disable", target], required=False)
+    for name in reversed(state["generated"]):
+        Path(name).unlink(missing_ok=True)
+    if state["generated"] and GENERATED_DIR.is_dir() and not any(GENERATED_DIR.iterdir()):
+        GENERATED_DIR.rmdir()
     STATE_FILE.unlink()
     log.info("Uninstalled")
     return 0
@@ -499,7 +564,7 @@ def main():
         int: Exit status.
     """
     logging.basicConfig(level=logging.INFO, format="%(levelname)-8s %(message)s")
-    parser = argparse.ArgumentParser(description="Install or remove wsl2-windows-events.")
+    parser = argparse.ArgumentParser(description="Install or remove wsl2-systemd-windows-bridge.")
     parser.add_argument("action", choices=["install", "uninstall"])
     if len(sys.argv) == 1:
         parser.print_help()

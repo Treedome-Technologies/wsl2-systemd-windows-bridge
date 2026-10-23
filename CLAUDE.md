@@ -1,177 +1,135 @@
-# wsl2-windows-events — design notes
+# wsl2-systemd-windows-bridge — design notes
 
 ## Layout
 
-- `wsl2-windows-events.py` — the bridge: runs `PS_SCRIPT` with `powershell.exe
-  -EncodedCommand`, reads one event name per line, and starts
-  `windows-<event>.target` for enabled events.
+- `install.py` — the whole tool: builds one Windows task per trigger and
+  event rule (plus the keep-alive and update tasks), links the targets, turns
+  on linger, and reverses all of it on uninstall.
 - `settings.py` — loads the optional `config.toml` and fills in defaults
-  (everything enabled); `EVENTS` and `powershell()`. Used by the bridge and
-  the installer, which otherwise never import each other.
-- `units/` — one `.target` per event. The targets hold nothing but a
-  description; consumers attach with `WantedBy=`.
-- `install.py` — install/uninstall of the units, linger, and the Windows
-  scheduled tasks; generates the service unit.
+  (everything enabled); `TRIGGERS`, `Rule`, and `powershell()`.
+- `units/` — one `windows-<trigger>.target` per built-in trigger. Targets hold
+  nothing but a description; consumers attach with `WantedBy=`.
+- `generated/` — rule targets written by install (`windows-event-<name>.target`).
 - `config.example.toml` — documents every setting at its default
   (`test_example_config_matches_the_defaults` keeps it in sync). `config.toml`,
-  `install-state.json`, and the generated `wsl2-windows-events.service` are
-  local and ignored by git.
-- Nothing in git names a user, a checkout location, or a drive mount: those
-  are computed at install or run time (generated service, `wslpath`), and the
-  tasks use bare Windows program names.
+  `install-state.json`, and `generated/` are local and ignored by git.
 - `tests/` — stdlib `unittest` only.
+- Nothing in git names a user, a checkout location, or a drive mount: the
+  Windows user is read at install, `powershell.exe` is found with `wslpath`,
+  and tasks use bare Windows program names.
 
-## Why it works this way
+## How a trigger reaches systemd
 
-- **Targets as the interface.** systemd already uses targets for this
-  (`sleep.target`, `suspend.target`); a consumer opts in from its own unit
-  file and the bridge never changes. Verified: starting a target that is
-  already active still starts every oneshot unit it `Wants`, each time, so
-  `start` is enough; `restart` was not needed. `--no-block` keeps a slow
-  consumer from delaying the next event (targets are ordered after the units
-  they want, so a blocking start would wait for them).
-- **Disabled events.** Their targets are not linked, and the bridge skips them
-  (logged at DEBUG) rather than failing to start a missing target.
-- **C# handlers via `Add-Type`.** `Microsoft.Win32.SystemEvents` raises its
-  events on its own thread. Handlers written in C# run there without needing
-  a PowerShell runspace, and print directly to stdout.
-- **`-MTA`.** `powershell.exe` 5.1 runs STA by default. On an STA thread,
-  `SystemEvents` creates its hidden window on that thread and relies on it to
-  pump messages, but the script's main thread only sleeps, so the subscription
-  succeeds and no event is ever dispatched. With `-MTA`, `SystemEvents` runs its
-  own message thread. Verified side by side: subscribed to
-  `UserPreferenceChanged` and broadcast `WM_SETTINGCHANGE` ("Environment", as
-  `setx` does); the STA process got nothing, the MTA process got the event.
-- **`$ProgressPreference = 'SilentlyContinue'`.** Without it, `Add-Type`'s
-  progress record is serialized to stdout as a `#< CLIXML` line when stdout is
-  not a console (observed).
-- **`ready` line.** Printed after subscribing, so the log shows the
-  subscription succeeded; a compile or subscribe error goes to stderr (the
-  journal) and PowerShell exits.
-- **`-EncodedCommand`.** No Windows-side script file, no path translation, no
-  quoting.
-- **Locating PowerShell.** systemd runs units with a minimal `PATH`, so the
-  bridge needs an absolute path. `settings.powershell()` maps PowerShell's
-  standard Windows location with `wslpath`, which applies the distro's drive
-  mount root (configurable in `wsl.conf`); verified inside a
-  `systemd-run --user` unit. If `wslpath` fails, the bridge exits 2 like a
-  config error.
-- **Process lifetime.** Stopping the Linux side ends the Windows
-  `powershell.exe` (verified: none left after killing the bridge). Any
-  PowerShell exit is abnormal, so `main` returns 1 and the unit has
-  `Restart=always`, `RestartSec=30`. An invalid `config.toml` returns 2, which
-  `RestartPreventExitStatus=2` keeps from restarting forever.
-- **Session.** Lock/unlock notifications reach processes in the interactive
-  desktop session. PowerShell started from a systemd user service ran in
-  session 1, the same as `explorer.exe` (verified, with WSL started from the
-  logged-on session). The tasks use `InteractiveToken` ("Run only when user is
-  logged on") so WSL is started in that session.
-- **No logon, logoff, or shutdown events.** The bridge runs inside the user's
-  own session, so it starts after that session's sign-in and is ended by its
-  sign-out (observed: on sign-out WSL stopped the bridge with no `logoff`
-  line, and after sign-in a new WSL boot started it). Shutdown has the same
-  race. The existing mechanisms cover them reliably instead: `default.target`
-  runs when the start task launches WSL at logon, and terminating WSL shuts
-  systemd down normally (observed: units stopped in order at sign-out), so
-  `ExecStop=` and shutdown ordering apply.
-- **Interop under systemd.** Works here (a `systemd-run --user` transient unit
-  ran `powershell.exe`). If it breaks, check that
-  `/proc/sys/fs/binfmt_misc/WSLInterop` exists; `systemd-binfmt` can replace it.
-- **WSL does not restart on wake.** The VM pauses during sleep and continues,
-  so `default.target` does not fire on wake; `windows-resume.target` is the only
-  wake signal.
+- Task Scheduler detects the trigger and runs
+  `conhost.exe --headless wsl.exe [-d distro] --exec systemctl --user start --no-block windows-<name>.target`.
+  Using Task Scheduler's own triggers gives its exact semantics (including its
+  idle detection) with no listener process.
+- `wsl.exe --exec` provides `XDG_RUNTIME_DIR` and the user bus address, so
+  `systemctl --user` works without a login shell (verified). It needs the user
+  manager running, which linger guarantees.
+- **Targets as the interface.** Verified: starting a target that is already
+  active still starts every oneshot unit it `Wants`, each time. `--no-block`
+  returns at once (targets are ordered after the units they want).
+- Trigger tasks use `MultipleInstancesPolicy=Queue` so a trigger that fires
+  while the previous run is still going (quick lock/unlock) is not dropped, and
+  a 5-minute limit. The idle task sets `StopOnIdleEnd=false` so Task Scheduler
+  does not kill it the moment the user returns.
+- Session triggers are `SessionStateChangeTrigger`s for the installing user
+  (`SESSION_STATES`); resume and event rules are `EventTrigger`s whose
+  subscription is an event-log `QueryList` built with ElementTree (escaping).
+  A rule's XPath is its `query`, or `*[System[Provider[@Name='..'] and EventID=..]]`
+  from its source and/or id.
+- Verified live: all trigger kinds register (non-elevated, including creating
+  and deleting the folder), and an event rule on "Windows PowerShell" event 400
+  ran a consumer unit end to end.
 
-## Windows scheduled tasks
+## Not provided, on purpose
 
-- **Keep-alive.** A user service does not keep the WSL instance alive;
-  something must hold a `wsl.exe` session open. The start task runs
-  `conhost.exe --headless wsl.exe [-d distro] --exec /usr/bin/sleep infinity`
-  with no time limit and `MultipleInstancesPolicy=IgnoreNew`, so further starts
-  do nothing while it runs. If WSL is already running (a terminal), the task
+- **Sign-in:** `windows-logon.target` comes from Task Scheduler's logon
+  trigger; `default.target` also runs whenever WSL starts.
+- **Sign-out and shutdown:** they end WSL, which shuts systemd down normally
+  (observed: units stopped in order when WSL was terminated at sign-out), so
+  `ExecStop=` covers them; a Windows task racing the teardown would not.
+- **Suspend:** Task Scheduler has no pre-sleep trigger; a task fired by the
+  sleep event runs only after wake.
+- **Startup before sign-in:** not supported yet; WSL runs from logon.
+- **Schedules:** systemd timers.
+
+## Keep-alive and update tasks
+
+- A user service does not keep the WSL instance alive; something must hold a
+  `wsl.exe` session open. The start task runs `wsl.exe --exec /usr/bin/sleep
+  infinity` with no time limit and `MultipleInstancesPolicy=IgnoreNew`, so
+  further starts do nothing while it runs. If WSL is already running, it
   attaches to the same instance.
-- **Update chain.** With `update`, a separate update task (highest privileges,
-  1-hour limit, triggered on logon and wake) runs `wsl --update` then
-  `schtasks /run /tn "<folder><start task>"` (actions run in order). Two tasks
-  rather than one: a single task would stay running because of the keep-alive,
-  so its wake trigger and the update would be skipped, and the keep-alive
-  would run elevated. The start task then has no triggers of its own (the
-  update task starts it on logon and wake, and `wsl --update` exits quickly
-  when offline); without `update`, it has the logon and wake triggers itself.
-- **Program names.** Actions use `wsl.exe`, `conhost.exe`, and `schtasks.exe`
-  without a path: Windows searches its system folder when starting a program,
-  so no Windows install location is assumed.
-- **Wake trigger.** Event trigger on System / `Microsoft-Windows-Power-Troubleshooter`
-  / ID 1 (verified to fire at wake on this machine).
-- **Registration.** `install.py` builds the task XML (ElementTree escapes the
-  event query) and registers it with `Register-ScheduledTask -Xml` inside a
-  PowerShell here-string. When the update task is involved the script runs via
-  `Start-Process powershell.exe -Verb RunAs` (one UAC prompt); an elevated
-  process's output cannot be captured, so it writes its error to
-  `%TEMP%\wsl2-windows-events-install.log` and the outer script prints it.
-  Nested `-EncodedCommand` inflates the command line about sevenfold;
-  `test_elevated_command_wraps_the_script_and_fits_a_command_line` keeps the
-  full registration under Windows' 32767-character limit.
-- **`exit 0`.** Every script ends with it: an exception the script catches
-  itself still makes `powershell.exe` exit 1 (observed with the probe).
-- **Existing tasks.** Before changing anything, install probes the folder (COM
-  `Schedule.Service`) and refuses if a task with either name exists. The probe
-  also records whether the folder existed; uninstall deletes the folder only if
-  install created it and it is empty. Folders are limited to one level
-  (`\Name\`) so that is a single folder to track.
-- Names and folders are validated against quotes and backslashes because they
-  are placed in single-quoted PowerShell strings and `schtasks` arguments.
+- With `update`, a separate update task (highest privileges, 1-hour limit,
+  logon and wake triggers) runs `wsl --update` then
+  `schtasks /run /tn "<folder><start task>"`; the start task then has no
+  triggers of its own. Two tasks rather than one: a single task would stay
+  running because of the keep-alive, so its wake trigger and the update would
+  be skipped, and the keep-alive would run elevated.
+- All tasks use `InteractiveToken` ("Run only when user is logged on").
+
+## PowerShell from WSL
+
+- Scripts go to `powershell.exe -Command <BOOTSTRAP>` on stdin; the bootstrap
+  reads all of stdin as UTF-8 and runs it with `Invoke-Expression`. Verified: a
+  60 KB script, here-strings, caught exceptions, non-ASCII text, and the exit
+  code all work. The command line stays small however many tasks there are
+  (Windows' limit is 32767 characters). `-Command -` would run stdin line by
+  line, which breaks multi-line constructs.
+- Elevated runs (only when the update task is involved) write the script to
+  `%TEMP%` (embedded as base64 in the stdin script, since an elevated process
+  cannot read the caller's stdin), start it with `Start-Process -Verb RunAs
+  -File` (one UAC prompt), delete it, and report failure through a second temp
+  file because the elevated process's output cannot be captured.
+- Every script ends with `exit 0`: an exception the script catches itself
+  still makes `powershell.exe` exit 1 (observed).
+- `powershell()` in settings maps PowerShell's standard Windows location with
+  `wslpath`, which applies the distro's drive mount root.
+- Names and folders are validated against quotes, backslashes, and markup
+  characters because they land in single-quoted PowerShell strings, task
+  arguments, and XML.
 
 ## Install / uninstall
 
+- Before changing anything, install probes the folder (COM `Schedule.Service`)
+  and refuses if any of its task names exist; the probe also records whether
+  the folder existed. Folders are one level (`\Name\`) so that is a single
+  folder to track.
 - `install-state.json` records each step before it is taken: linked targets,
-  the service, whether linger was turned on, and the tasks (folder, names,
-  elevated, whether the folder was created). Uninstall reverses exactly the
-  recorded steps, newest first, so editing `config.toml` between install and
-  uninstall is safe. Install refuses if the record exists; a failed install
-  runs uninstall, which tolerates steps that never happened.
-- **Generated service unit.** Install writes `wsl2-windows-events.service`
-  into the checkout with `ExecStart` naming the Python running the install
-  (`sys.executable`) and this checkout's bridge script, quoted for systemd
-  (`quote`: double quotes, `\` and `"` escaped, `%` doubled), then
-  `enable --now` links it. Uninstall stops and disables it, then deletes it.
-  Moving the checkout means uninstall, move, install.
-- Order: targets, service, linger, tasks (so the UAC prompt comes last).
-  Uninstall: tasks, linger, service, targets.
-- Stop before disable: disabling an active unit removes its file from under
-  it, and a timer handled that way was left `failed` (observed); stopping first
-  leaves it inactive.
-- `disable` also removes the link `systemctl link` made, including for units
-  with no `[Install]` section (verified, along with systemd removing the
-  `*.wants` folders it created; the unit folder ends byte-identical).
+  generated rule targets, whether linger was turned on, and the tasks (folder,
+  names, elevated, whether the folder was created). Uninstall reverses exactly
+  the recorded steps, newest first, so editing `config.toml` in between is
+  safe. Install refuses if the record exists; a failed install runs uninstall,
+  which tolerates steps that never happened.
+- Order: targets, rule targets, linger, tasks (so the UAC prompt comes last).
+  Uninstall: tasks (and the folder if install created it and it is empty),
+  linger, targets, generated files.
+- Stop before disable: disabling an active unit removes its file from under it
+  and can leave it failed (observed with a timer); stopping first leaves it
+  inactive.
+- `disable` removes the link `systemctl link` made, including for units with
+  no `[Install]` section and for links whose file is already gone (verified;
+  the unit folder ends byte-identical).
 - Linger is recorded only when install turned it on, so uninstall never turns
   off linger that was already on.
 
 ## Tests
 
-- `test_wsl2_windows_events.py` — publishing (`--no-block`, failures logged), the
-  read loop against a Python stand-in for PowerShell (known, disabled, and
-  unexpected events, blank lines, CRLF, exit status), the encoded command round
-  trip, C#/Python agreement on event names, one target file per event,
-  `systemd-analyze verify` on the targets (skipped if absent), and exit code 2
-  for a config error or a missing `wslpath`.
 - `test_settings.py` — defaults without a file, the example matching the
-  defaults, partial overrides, invalid values, and `powershell()` with
-  `wslpath` faked.
+  defaults, partial overrides, event rules, and invalid values; `powershell()`
+  with `wslpath` faked.
 - `test_install.py` — install/uninstall command sequences against a fake that
-  decodes every PowerShell script (elevated inner scripts included): full
-  install and reversal, disabled events and tasks, no elevation without
-  update, existing task or folder, rollback at each failing step, linger
-  ownership, the generated task XML, and the generated service unit (quoting,
-  contents, and `systemd-analyze verify`).
-
-## Verified on the real system
-
-- The event subscription over interop, and the session ID above.
-- The user lookup and the existing-task probe (folder present, missing, and
-  root; existing and missing task names).
+  reads every PowerShell script from stdin (decoding elevated inner scripts):
+  full install and reversal with a rule, disabled triggers, nothing enabled,
+  no elevation without update, existing task or folder, rollback at each
+  failing step, linger ownership; the generated task XML for every trigger
+  kind, rules, keep-alive and update; the stdin/elevated script routes; and
+  `systemd-analyze verify` on the targets (skipped if absent).
 
 ## Not yet verified on the real system
 
-- Registering and unregistering the tasks (needs a UAC prompt), and the tasks
-  running at logon and wake.
-- Events arriving from Windows under the installed service.
+- Elevated registration and unregistration in this design (one UAC prompt).
+- The lock, unlock, logon, connect/disconnect, idle, and resume tasks firing
+  live, and a rule on a log that needs admin rights (Security).

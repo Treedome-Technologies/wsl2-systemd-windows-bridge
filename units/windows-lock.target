@@ -1,2 +1,2 @@
 [Unit]
-Description=Windows workstation locked (wsl2-windows-events)
+Description=Windows workstation locked (wsl2-systemd-windows-bridge)

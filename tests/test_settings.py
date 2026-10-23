@@ -2,7 +2,7 @@
 test_settings
 
 Tests for settings.py: defaults without a config file, partial overrides,
-and rejection of unknown or invalid settings.
+event rules, and rejection of unknown or invalid settings.
 """
 
 import sys
@@ -56,20 +56,22 @@ class SettingsTest(unittest.TestCase):
         """
         test_without_a_config_everything_is_enabled
 
-        A missing config.toml gives every event and both tasks.
+        A missing config.toml gives every trigger, no rules, and both tasks.
         """
         config = settings.load(self.path)
-        self.assertEqual(config.events, ("lock", "unlock", "suspend", "resume"))
+        self.assertEqual(config.triggers, settings.TRIGGERS)
+        self.assertEqual(config.rules, ())
         self.assertEqual(
-            (config.tasks, config.folder, config.distro, config.start_task_name, config.update, config.update_task_name),
-            (True, "\\wsl2-windows-events\\", "", "Start WSL2", True, "Update WSL2"),
+            (config.folder, config.distro, config.keepalive, config.start_task_name,
+             config.update, config.update_task_name),
+            ("\\wsl2-systemd-windows-bridge\\", "", True, "Start WSL2", True, "Update WSL2"),
         )
 
     def test_example_config_matches_the_defaults(self):
         """
         test_example_config_matches_the_defaults
 
-        config.example.toml documents exactly the defaults.
+        config.example.toml documents exactly the defaults (its rules are commented out).
         """
         example = Path(__file__).resolve().parent.parent / "config.example.toml"
         self.assertEqual(settings.load(example), settings.load(self.path))
@@ -78,11 +80,17 @@ class SettingsTest(unittest.TestCase):
         """
         test_partial_overrides_keep_the_other_defaults
 
-        Disabled events drop out (order kept); unset task keys keep defaults.
+        Disabled triggers drop out (order kept); unset task keys keep defaults.
         """
-        config = self.load("[events]\nlock = false\nresume = false\n[tasks]\nfolder = '\\Custom\\'\nupdate = false\n")
-        self.assertEqual(config.events, ("unlock", "suspend"))
-        self.assertEqual((config.folder, config.update, config.start_task_name), ("\\Custom\\", False, "Start WSL2"))
+        config = self.load(
+            "[triggers]\nidle = false\nconnect-remote = false\ndisconnect-remote = false\n"
+            "[tasks]\nfolder = '\\Custom\\'\nupdate = false\n"
+        )
+        self.assertEqual(
+            config.triggers,
+            ("logon", "lock", "unlock", "connect-local", "disconnect-local", "resume"),
+        )
+        self.assertEqual((config.folder, config.update, config.keepalive), ("\\Custom\\", False, True))
 
     def test_root_folder_and_a_distro_are_accepted(self):
         """
@@ -93,20 +101,47 @@ class SettingsTest(unittest.TestCase):
         config = self.load("[tasks]\nfolder = '\\'\ndistro = \"Ubuntu-24.04\"\n")
         self.assertEqual((config.folder, config.distro), ("\\", "Ubuntu-24.04"))
 
+    def test_event_rules(self):
+        """
+        test_event_rules
+
+        A rule takes a source and/or id, or an XPath query.
+        """
+        config = self.load(
+            "[[event_rule]]\nname = 'usb'\nlog = 'System'\nsource = 'Kernel-PnP'\nid = 400\n"
+            "[[event_rule]]\nname = 'ps-start'\nlog = 'Windows PowerShell'\nid = 400\n"
+            "[[event_rule]]\nname = 'custom'\nlog = 'Application'\nquery = '*[System[Level=2]]'\n"
+        )
+        self.assertEqual(config.rules, (
+            settings.Rule(name="usb", log="System", source="Kernel-PnP", id=400, query=""),
+            settings.Rule(name="ps-start", log="Windows PowerShell", source="", id=400, query=""),
+            settings.Rule(name="custom", log="Application", source="", id=None, query="*[System[Level=2]]"),
+        ))
+
+    def test_keepalive_can_be_turned_off_with_update(self):
+        """
+        test_keepalive_can_be_turned_off_with_update
+
+        Without the keep-alive task there is nothing for the update task to start.
+        """
+        config = self.load("[tasks]\nkeepalive = false\nupdate = false\n")
+        self.assertEqual((config.keepalive, config.update), (False, False))
+
     def test_invalid_settings_are_rejected(self):
         """
         test_invalid_settings_are_rejected
 
-        Unknown keys, wrong types, bad folders, quotes, and clashing names fail.
+        Unknown keys, wrong types, bad names, incomplete or conflicting rules,
+        and update without keepalive all fail.
         """
+        rule = "[[event_rule]]\nname = 'r'\nlog = 'System'\n"
         for text in (
             "colour = 1\n",
-            "events = 5\n",
-            "[events]\nwake = true\n",
-            "[events]\nlogon = true\n",
-            "[events]\nshutdown = true\n",
-            "[events]\nlock = 'no'\n",
-            "[tasks]\nenabeld = true\n",
+            "triggers = 5\n",
+            "[events]\nlock = true\n",
+            "[triggers]\nsuspend = true\n",
+            "[triggers]\nlock = 'no'\n",
+            "[tasks]\nenabled = true\n",
             "[tasks]\nupdate = 1\n",
             "[tasks]\nfolder = 'Custom'\n",
             "[tasks]\nfolder = '\\a\\b\\'\n",
@@ -114,7 +149,17 @@ class SettingsTest(unittest.TestCase):
             "[tasks]\nstart_task_name = ''\n",
             "[tasks]\ndistro = 'my distro'\n",
             "[tasks]\nstart_task_name = 'Same'\nupdate_task_name = 'Same'\n",
-            "[tasks]\nstart_task = 'Old Key'\n",
+            "[tasks]\nkeepalive = false\n",
+            "event_rule = 5\n",
+            "[[event_rule]]\nlog = 'System'\nid = 1\n",
+            "[[event_rule]]\nname = 'r'\nid = 1\n",
+            rule,
+            rule + "id = 1\nquery = '*'\n",
+            rule + "id = true\n",
+            rule + "source = \"it's\"\n",
+            rule + "colour = 1\nid = 1\n",
+            "[[event_rule]]\nname = 'Bad Name'\nlog = 'System'\nid = 1\n",
+            rule + "id = 1\n" + rule + "id = 2\n",
             "not toml\n",
         ):
             with self.subTest(text=text), self.assertRaises(settings.SettingsError):
