@@ -52,7 +52,12 @@
   `ExecStop=` covers them; a Windows task racing the teardown would not.
 - **Suspend:** Task Scheduler has no pre-sleep trigger; a task fired by the
   sleep event runs only after wake.
-- **Startup before sign-in:** not supported yet; WSL runs from logon.
+- **Startup before sign-in:** not supported yet; WSL runs from logon. It
+  needs an S4U task ("run whether user is logged on or not", no stored
+  password), and registering one is refused without elevation (verified). The
+  open question, for an elevated spike, is whether WSL started that way is
+  the same instance the user's logon later uses (compare
+  `/proc/sys/kernel/random/boot_id`) and whether `systemctl --user` works in it.
 - **Schedules:** systemd timers.
 
 ## Keep-alive and update tasks
