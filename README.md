@@ -1,10 +1,10 @@
 # wsl2-systemd-windows-bridge
 
-Lets systemd in WSL2 replace Windows Task Scheduler. Each Windows trigger you
-would use in Task Scheduler (lock, unlock, logon, wake, idle, Remote Desktop
-connect, an event-log entry, ...) starts a matching systemd user target in
-WSL, so your own units run on it with a plain `WantedBy=`. It also keeps WSL
-running from logon, so those units and any other user services are up.
+Run systemd units in WSL2 on Windows events. Task Scheduler detects each
+trigger (startup, lock, unlock, logon, wake, an event-log entry, ...) and
+starts a matching systemd user target in WSL, so your own units run on it with
+a plain `WantedBy=`. WSL starts at boot, before anyone signs in, and is held
+running from then on so user services stay up.
 
 | Target | Task | Task Scheduler trigger |
 |---|---|---|
