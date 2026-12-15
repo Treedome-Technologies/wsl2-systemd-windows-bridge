@@ -55,14 +55,19 @@ def verify(paths: list[Path], temporary: Path) -> None:
 
     Args:
         paths (list[Path]): The unit files.
-        temporary (Path): A folder to use as home.
+        temporary (Path): A folder to use as home and runtime folder.
     """
     program = shutil.which("systemd-analyze")
     if program is None:
         pytest.skip("systemd-analyze is not installed")
     done = subprocess.run(
         [program, "verify", "--user", *map(str, paths)],
-        env={"PATH": os.defpath, "HOME": str(temporary), "LANG": "C.UTF-8"},
+        env={
+            "PATH": os.defpath,
+            "HOME": str(temporary),
+            "XDG_RUNTIME_DIR": str(temporary),
+            "LANG": "C.UTF-8",
+        },
         capture_output=True,
         text=True,
         timeout=60,
