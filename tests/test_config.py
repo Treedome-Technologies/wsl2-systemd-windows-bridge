@@ -62,7 +62,7 @@ def with_setting(setting: str, value: object) -> Config:
     if setting in ("folder", "distro"):
         return {"tasks": {setting: value}}
     bad: Config = {setting: value}
-    return {"event_rule": [rule("fine"), rule(**({"id": None} | bad))]}
+    return {"event_rule": [rule("fine"), rule(**bad)]}
 
 
 def shows(error: str, value: object) -> bool:
