@@ -32,7 +32,7 @@ An installer, not a service. `setup-bridge` runs once in WSL: it loads the confi
 Install:
 1. Refuse if the install record exists (REQ-044). Load and validate the configuration (REQ-045).
 2. If any task is needed: determine and validate the distro (REQ-046), read the Windows user's name and SID (`WindowsIdentity::GetCurrent()`, REQ-047), build every task's XML, and probe the task folder through COM `Schedule.Service`; refuse if any task name exists (REQ-048); note whether the folder exists.
-3. Record, then take, each step (REQ-056): write each generated target; `systemctl --user link` each built-in target, then each generated one; with any task, `loginctl enable-linger` if linger is off (REQ-051), then create every task in one PowerShell run, elevated if the startup or update task is among them (the hold tasks exist only with the startup task; REQ-078).
+3. Record, then take, each step (REQ-056): write each generated target; `systemctl --user link` each built-in target, then each generated one; with any task, `loginctl enable-linger <user>` if linger is off (REQ-051), then create every task in one PowerShell run, elevated if the startup or update task is among them (the hold tasks exist only with the startup task; REQ-078).
 4. On any failure, run uninstall on what was recorded (REQ-057). With nothing enabled there is no step, and so no record.
 
 Uninstall: read the record and undo its steps, newest first: stop the holds and remove the tasks, newest first, and the folder if install created it and it is empty; disable linger if install enabled it; stop then disable each target; delete the generated files and the empty `generated/` folder. Each step leaves the record once it is undone or its work turns out to be gone; one that fails stays, the rest goes on, and the exit status is 1 (REQ-069 to REQ-072). The record is deleted with its last step.
@@ -104,6 +104,7 @@ PowerShell from WSL: the tool runs `powershell.exe -NoProfile -NonInteractive -C
 - **No wildcards in the task folder's name:** `Unregister-ScheduledTask` takes wildcards in the folder, so `*`, `?`, `[`, `]` and backtick are refused in the configuration (REQ-075). Otherwise uninstall could remove tasks of the same name from another folder.
 - **Stop before disable:** disabling an active unit removes its file from under it and can leave it failed (observed with a timer).
 - **`disable` undoes `link`:** it removes the link also for units with no `[Install]` section and for links whose file is gone (verified; the unit folder ends byte-identical).
+- **Linger commands name the user:** a WSL shell runs outside every logind session, so without a name `loginctl` fails with "No such device or address" (observed).
 - **Linger owned only if turned on:** recorded only when install enabled it, so uninstall never turns off linger that was already on.
 - **Nothing machine-specific in git:** the Windows user, its SID and the distro are read at install, `powershell.exe` is mapped with `wslpath` (which applies the distro's mount root), and tasks use bare Windows program names, which Windows finds in its system folder.
 - **Validation with descriptions:** each pattern is paired with its description, so error messages can't drift from what is checked.

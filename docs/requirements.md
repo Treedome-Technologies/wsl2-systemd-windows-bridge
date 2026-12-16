@@ -117,7 +117,7 @@ Each row holds one requirement with one keyword, so it can be tested on its own.
 | REQ-047 | When it creates any task, install SHALL read the installing user's name and SID from Windows. | `[System.Security.Principal.WindowsIdentity]::GetCurrent()`: `.Name` and `.User.Value`; kept only in the task definitions (REQ-086) |
 | REQ-048 | Before changing anything, install SHALL refuse when any task it would create already exists in the task folder, and SHALL NOT replace it. | Probed with the COM `Schedule.Service` API; the error names the first task found |
 | REQ-049 | Install SHALL link each enabled built-in trigger's target and each generated target into the owner's systemd user manager. | `systemctl --user link` |
-| REQ-050 | Install SHALL turn on linger for the WSL user when it is off. | `loginctl enable-linger` |
+| REQ-050 | Install SHALL turn on linger for the WSL user when it is off. | `loginctl enable-linger <user>`; the user is named because a WSL shell is in no logind session, where `loginctl` fails without one |
 | REQ-051 | Install SHALL NOT turn on linger when it creates no tasks. | Nothing enabled (REQ-055) |
 | REQ-052 | Install SHALL create every task in the task folder. | |
 | REQ-053 | Install SHALL create the task folder when it doesn't exist. | Recorded, so uninstall removes only a folder install created (REQ-062) |
@@ -137,7 +137,7 @@ Each row holds one requirement with one keyword, so it can be tested on its own.
 | REQ-061 | Uninstall SHALL remove every task the install record lists. | Task Scheduler calls this unregistering |
 | REQ-062 | Uninstall SHALL remove the task folder only when install created it and it holds no tasks or folders. | |
 | REQ-063 | Uninstall SHALL turn linger off only when install turned it on. | |
-| REQ-064 | When turning linger off fails, uninstall SHOULD tell the owner the command that turns it off. | `loginctl disable-linger` |
+| REQ-064 | When turning linger off fails, uninstall SHOULD tell the owner the command that turns it off. | `loginctl disable-linger <user>` |
 | REQ-065 | Uninstall SHALL stop each recorded target before unlinking it. | `systemctl --user stop`, then `disable`; disabling an active unit can leave it failed |
 | REQ-066 | Uninstall SHALL unlink each recorded target. | `systemctl --user disable` removes the link `link` made, also when the file is gone |
 | REQ-067 | Uninstall SHALL delete each generated target file. | `generated/windows-event-<name>.target` |
