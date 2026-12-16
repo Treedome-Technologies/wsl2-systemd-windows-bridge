@@ -19,7 +19,7 @@ Run the real command, `setup-bridge install` and `setup-bridge uninstall`, as a 
 ### Property-based tests
 `test_properties.py` runs the same black-box command on input generated with Hypothesis, next to the hand-picked cases:
 
-- **Refusal.** A valid text with one forbidden or control character added at any position is refused with the setting's name, and nothing changes. So is any event ID that isn't a whole number from 0 to 65535.
+- **Refusal.** A valid text with one forbidden character, control character, separator or character XML can't hold added at any position is refused with the setting's name, and nothing changes. So is any event ID that isn't a whole number from 0 to 65535.
 - **Arrival.** Valid folders, distros, Windows user names and event rules are accepted and reach the task definitions unchanged, whatever script or PowerShell and XML syntax they hold. The scripts hold exactly the expected tasks, and uninstall removes them all. Every event ID from 0 to 65535 is accepted.
 - **No crash.** Whatever the configuration file holds, install succeeds, or refuses it with an error that names the file and changes nothing.
 
@@ -120,7 +120,7 @@ Tests are named `<file>::<test>` in `tests/`. A requirement with automated and m
 | REQ-034 | `test_repository.py::test_example_shows_every_default` | Unit |
 | REQ-035 | `test_config.py::test_update_needs_keepalive` | Integration |
 | REQ-036 | `test_config.py::test_unknown_setting` | Integration |
-| REQ-037 | `test_config.py::test_boolean_settings_take_only_booleans`, `test_config.py::test_values_that_are_no_booleans`, `test_config.py::test_text_settings_take_only_text`, `test_config.py::test_wrong_tables`, `test_config.py::test_file_that_is_not_toml`, `test_config.py::test_folder_format`, `test_config.py::test_rule_name_format`, `test_config.py::test_event_id_range` | Integration |
+| REQ-037 | `test_config.py::test_boolean_settings_take_only_booleans`, `test_config.py::test_values_that_are_no_booleans`, `test_config.py::test_text_settings_take_only_text`, `test_config.py::test_wrong_tables`, `test_config.py::test_file_that_is_not_toml`, `test_config.py::test_folder_format`, `test_config.py::test_rule_name_format`, `test_config.py::test_event_id_range`, `test_config.py::test_space_at_either_end` | Integration |
 | REQ-037 | `test_properties.py::test_forbidden_character_is_refused`, `test_properties.py::test_other_event_ids_are_refused`, `test_properties.py::test_any_file_is_survived`, `test_properties.py::test_any_type_is_survived`, `test_properties.py::test_extreme_values_are_refused`, `test_properties.py::test_valid_values_arrive_unchanged` | Property |
 | REQ-038 | `test_config.py::test_rule_needs_name_and_log` | Integration |
 | REQ-039 | `test_config.py::test_rule_needs_one_kind_of_filter` | Integration |
@@ -184,7 +184,7 @@ Tests are named `<file>::<test>` in `tests/`. A requirement with automated and m
 
 | Requirement | Test | Kind |
 |---|---|---|
-| REQ-075 | `test_config.py::test_forbidden_characters`, `test_config.py::test_rule_name_format`, `test_config.py::test_current_distro_is_checked` | Integration |
+| REQ-075 | `test_config.py::test_forbidden_characters`, `test_config.py::test_distro_starts_with_a_letter_or_digit`, `test_config.py::test_rule_name_format`, `test_config.py::test_current_distro_is_checked` | Integration |
 | REQ-075 | `test_properties.py::test_forbidden_character_is_refused`, `test_properties.py::test_valid_values_arrive_unchanged` | Property |
 | REQ-076 | `test_config.py::test_control_characters`, `test_config.py::test_line_break_at_the_end` | Integration |
 | REQ-076 | `test_properties.py::test_control_character_is_refused` | Property |

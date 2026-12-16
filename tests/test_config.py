@@ -23,6 +23,8 @@ from harness import (
 ################################################################################
 
 CONTROLS = ["\0", "\t", "\n", "\r", "\x0b", "\x1b", "\x1f", "\x7f", "\x80", "\x85", "\x9f"]
+SEPARATORS = ["\u2028", "\u2029"]
+NOT_XML = ["\ufffe", "\uffff"]
 TEXT_SETTINGS = {
     "folder": "\\My{}Tasks\\",
     "distro": "Example{}Distro",
@@ -37,8 +39,8 @@ FORBIDDEN = {
     "folder": ["\\", *QUOTES, *CURLY_QUOTES],
     "log": ["\\", *QUOTES, *CURLY_QUOTES],
     "source": [*QUOTES, *CURLY_QUOTES],
-    "distro": ["\\", *QUOTES, *CURLY_QUOTES, " ", "/", ";", "$", "`", "(", ":", "@"],
-    "name": ["\\", *QUOTES, *CURLY_QUOTES, " ", "/", ";", "$", "`", "_", ".", "A", "@"],
+    "distro": ["\\", *QUOTES, *CURLY_QUOTES, " ", "/", ";", "$", "`", "(", ":", "@", "é", "٣"],
+    "name": ["\\", *QUOTES, *CURLY_QUOTES, " ", "/", ";", "$", "`", "_", ".", "A", "@", "é", "٣"],
 }
 ALLOWED_HINT = re.compile(r"must|may|allowed|expected|only|one of|needs?|requires?")
 
@@ -351,6 +353,39 @@ def test_rule_name_format(sandbox: Sandbox, name: str) -> None:
     assert ALLOWED_HINT.search(reject(sandbox, with_setting("name", name), "name", name))
 
 
+@pytest.mark.parametrize("distro", ["-d", "--exec", ".hidden", "_name"])
+def test_distro_starts_with_a_letter_or_digit(sandbox: Sandbox, distro: str) -> None:
+    """test_distro_starts_with_a_letter_or_digit
+
+    A distro name that could pass for an option, or starts with another sign, is refused (REQ-043,
+    REQ-075).
+
+    Args:
+        sandbox (Sandbox): A fresh sandbox.
+        distro (str): The distro.
+    """
+    reject(sandbox, with_setting("distro", distro), "distro", distro)
+
+
+@pytest.mark.parametrize("space", [" ", "\u00a0", "\u3000"], ids=ascii)
+@pytest.mark.parametrize("value", ["{}Example", "Example{}", "{}"])
+@pytest.mark.parametrize("setting", ["folder", "log", "source"])
+def test_space_at_either_end(sandbox: Sandbox, setting: str, value: str, space: str) -> None:
+    """test_space_at_either_end
+
+    A folder name, event log or event source that starts or ends with a space of any kind is
+    refused (REQ-037, REQ-043).
+
+    Args:
+        sandbox (Sandbox): A fresh sandbox.
+        setting (str): The text setting.
+        value (str): Where the space goes.
+        space (str): The space.
+    """
+    text = value.format(space)
+    reject(sandbox, with_setting(setting, f"\\{text}\\" if setting == "folder" else text), setting)
+
+
 @pytest.mark.parametrize("setting", ["name", "log"])
 def test_rule_needs_name_and_log(sandbox: Sandbox, setting: str) -> None:
     """test_rule_needs_name_and_log
@@ -450,12 +485,13 @@ def test_forbidden_characters(sandbox: Sandbox, setting: str, character: str) ->
     assert ALLOWED_HINT.search(reject(sandbox, with_setting(setting, value), setting, value))
 
 
-@pytest.mark.parametrize("character", CONTROLS, ids=ascii)
+@pytest.mark.parametrize("character", CONTROLS + SEPARATORS + NOT_XML, ids=ascii)
 @pytest.mark.parametrize("setting", TEXT_SETTINGS)
 def test_control_characters(sandbox: Sandbox, setting: str, character: str) -> None:
     """test_control_characters
 
-    Every text setting refuses a control character (REQ-043, REQ-076).
+    Every text setting refuses a control character, a line or paragraph separator and a character
+    XML can't hold (REQ-043, REQ-076).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -480,7 +516,9 @@ def test_line_break_at_the_end(sandbox: Sandbox, setting: str) -> None:
     reject(sandbox, with_setting(setting, value), setting)
 
 
-@pytest.mark.parametrize("name", [None, "", "bad name", "bad'name", "bad;name", "bad\n"])
+@pytest.mark.parametrize(
+    "name", [None, "", "bad name", "bad'name", "bad;name", "bad\n", "-bad", "bäd"]
+)
 def test_current_distro_is_checked(sandbox: Sandbox, name: str | None) -> None:
     """test_current_distro_is_checked
 
