@@ -53,8 +53,7 @@ EVENT_IDS = range(65536)
 MARKUP = "".join(QUOTES + CURLY_QUOTES)
 SPECIAL = string.punctuation + " " + "".join(CURLY_QUOTES)
 FORBIDDEN = {
-    "folder": MARKUP + "\\*?[]`",
-    "distro": "".join(c for c in SPECIAL if c not in "._-") + "é٣",
+    "folder": MARKUP + "\\/*?[]`",
     "name": "".join(c for c in SPECIAL if c != "-") + "AZé٣",
     "log": MARKUP + "\\",
     "source": MARKUP,
@@ -147,8 +146,7 @@ def text(without: str = "") -> SearchStrategy[str]:
 
 
 VALID = {
-    "folder": text(FORBIDDEN["folder"] + "/:|.").map(lambda name: f"\\{name}\\"),
-    "distro": st.from_regex(r"[A-Za-z0-9][A-Za-z0-9._-]{0,15}", fullmatch=True),
+    "folder": text(FORBIDDEN["folder"] + ":|.").map(lambda name: f"\\{name}\\"),
     "name": st.from_regex(r"[a-z0-9][a-z0-9-]{0,15}", fullmatch=True),
     "log": text(FORBIDDEN["log"] + ":*?|`"),
     "source": text(FORBIDDEN["source"]),
@@ -281,7 +279,7 @@ def odd_configurations() -> SearchStrategy[str]:
     )
     tables = {
         "triggers": table([*TRIGGERS, "surprise"], value),
-        "tasks": table(["folder", "distro", "keepalive", "update", "surprise"], value),
+        "tasks": table(["folder", "keepalive", "update", "surprise"], value),
         "on_battery": table([*BATTERY_KEYS, "surprise"], value),
         "event_rule": rule_table.map(lambda found: f"[{found}]"),
     }
@@ -333,7 +331,7 @@ def test_forbidden_character_is_refused(setting: str, character: str, data: Data
     """test_forbidden_character_is_refused
 
     A forbidden character anywhere in an otherwise valid text is refused, with the setting's name,
-    and changes nothing (REQ-037, REQ-043, REQ-075).
+    and changes nothing (REQ-036, REQ-042, REQ-075).
 
     Args:
         setting (str): The text setting.
@@ -351,7 +349,7 @@ def test_control_character_is_refused(setting: str, kind: str, data: DataObject)
     """test_control_character_is_refused
 
     A control character, a separator or a character XML can't hold, anywhere in an otherwise valid
-    text, is refused with the setting's name and changes nothing (REQ-043, REQ-076).
+    text, is refused with the setting's name and changes nothing (REQ-042, REQ-076).
 
     Args:
         setting (str): The text setting.
@@ -364,7 +362,7 @@ def test_control_character_is_refused(setting: str, kind: str, data: DataObject)
 @examples(15)
 @given(
     folder=VALID["folder"],
-    distro=VALID["distro"],
+    distro=st.from_regex(r"[A-Za-z0-9][A-Za-z0-9._-]{0,15}", fullmatch=True),
     user=text().map(lambda name: f"EXAMPLE\\{name}"),
     rules=event_rules(),
     elevated=st.booleans(),
@@ -375,24 +373,25 @@ def test_valid_values_arrive_unchanged(
     """test_valid_values_arrive_unchanged
 
     Any valid text is accepted and reaches Windows as it is, in exactly the expected tasks, and
-    uninstall finds them all again (REQ-037, REQ-040, REQ-075, REQ-077, REQ-096).
+    uninstall finds them all again (REQ-036, REQ-039, REQ-075, REQ-077, REQ-096).
 
     Args:
         folder (str): The task folder.
-        distro (str): The distro.
+        distro (str): The distro install runs in.
         user (str): The Windows user's name.
         rules (list[dict[str, Any]]): The event rules.
         elevated (bool): Whether to add the tasks that need an elevated script.
     """
     triggers = ("startup", "lock") if elevated else ("lock",)
     holds = {KEEPALIVE, BOOT_HOLD, SIGN_OUT, UPDATE} if elevated else {KEEPALIVE}
-    tasks_table = {"folder": folder, "distro": distro, "keepalive": True, "update": elevated}
+    tasks_table = {"folder": folder, "keepalive": True, "update": elevated}
     targets = {*map(trigger_target, triggers), *(rule_target(found["name"]) for found in rules)}
     with fresh_sandbox() as sandbox:
         sandbox.state |= {"identity": [user, SID]}
         sandbox.configure(only(*triggers, event_rule=rules, **tasks_table))
         before = sandbox.snapshot()
-        run = sandbox.install()
+        run = sandbox.run("install", WSL_DISTRO_NAME=distro)
+        assert run.status == 0, run.err
 
         tasks = sandbox.tasks(folder)
         assert {task.target or task.name for task in tasks.values()} == targets | holds
@@ -420,7 +419,7 @@ def test_valid_values_arrive_unchanged(
 def test_every_event_id_is_accepted(sandbox: Sandbox) -> None:
     """test_every_event_id_is_accepted
 
-    A configuration with a rule for every event ID from 0 to 65535 passes validation (REQ-040). The
+    A configuration with a rule for every event ID from 0 to 65535 passes validation (REQ-039). The
     first call to Windows then fails on purpose, so that install doesn't link 65536 targets.
 
     Args:
@@ -442,8 +441,8 @@ def test_every_event_id_is_accepted(sandbox: Sandbox) -> None:
 def test_other_event_ids_are_refused(value: object) -> None:
     """test_other_event_ids_are_refused
 
-    A number outside the range, a float and a number in quotes are no event IDs (REQ-037, REQ-040,
-    REQ-043).
+    A number outside the range, a float and a number in quotes are no event IDs (REQ-036, REQ-039,
+    REQ-042).
 
     Args:
         value (object): The event ID.
@@ -457,7 +456,7 @@ def test_any_file_is_survived(content: bytes) -> None:
     """test_any_file_is_survived
 
     Whatever the file holds, install succeeds or refuses it with an error that names the file, and
-    changes nothing (REQ-037, REQ-043).
+    changes nothing (REQ-036, REQ-042).
 
     Args:
         content (bytes): The configuration file's content.
@@ -471,7 +470,7 @@ def test_any_type_is_survived(content: str) -> None:
     """test_any_type_is_survived
 
     Whatever types and structures the known settings hold, install succeeds or refuses them with an
-    error that names the file, and changes nothing (REQ-037, REQ-043).
+    error that names the file, and changes nothing (REQ-036, REQ-042).
 
     Args:
         content (str): The configuration file's text.
@@ -488,7 +487,7 @@ def test_extreme_values_are_refused(value: str) -> None:
     """test_extreme_values_are_refused
 
     Numbers and nesting beyond what Python reads or prints by default are refused like any other
-    wrong value (REQ-037, REQ-040, REQ-043).
+    wrong value (REQ-036, REQ-039, REQ-042).
 
     Args:
         value (str): The event ID as TOML.
