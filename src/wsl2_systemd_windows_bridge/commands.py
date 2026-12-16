@@ -46,5 +46,5 @@ def run(
     message = f"{name} failed ({done.returncode}): {(done.stderr or done.stdout).strip()}"
     if harmless is None or harmless not in message:
         raise BridgeError(message)
-    log.warning("%s", message)
+    log.warning("There was nothing left to undo: %s", message)
     return done.stdout
