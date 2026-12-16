@@ -11,7 +11,7 @@ import os
 import re
 import string
 import tempfile
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -53,7 +53,7 @@ EVENT_IDS = range(65536)
 MARKUP = "".join(QUOTES + CURLY_QUOTES)
 SPECIAL = string.punctuation + " " + "".join(CURLY_QUOTES)
 FORBIDDEN = {
-    "folder": MARKUP + "\\",
+    "folder": MARKUP + "\\*?[]`",
     "distro": "".join(c for c in SPECIAL if c not in "._-") + "é٣",
     "name": "".join(c for c in SPECIAL if c != "-") + "AZé٣",
     "log": MARKUP + "\\",
@@ -147,7 +147,7 @@ def text(without: str = "") -> SearchStrategy[str]:
 
 
 VALID = {
-    "folder": text(FORBIDDEN["folder"] + "/:*?|.").map(lambda name: f"\\{name}\\"),
+    "folder": text(FORBIDDEN["folder"] + "/:|.").map(lambda name: f"\\{name}\\"),
     "distro": st.from_regex(r"[A-Za-z0-9][A-Za-z0-9._-]{0,15}", fullmatch=True),
     "name": st.from_regex(r"[a-z0-9][a-z0-9-]{0,15}", fullmatch=True),
     "log": text(FORBIDDEN["log"] + ":*?|`"),
@@ -246,10 +246,11 @@ def table(keys: Iterable[str], values: SearchStrategy[str], **base: str) -> Sear
     Returns:
         SearchStrategy[str]: The table as TOML.
     """
-    write: Callable[[dict[str, str]], str] = lambda found: (
-        "{" + ", ".join(f"{key} = {value}" for key, value in (base | found).items()) + "}"
+    return st.dictionaries(st.sampled_from(list(keys)), values, max_size=2).map(
+        lambda found: (
+            "{" + ", ".join(f"{key} = {value}" for key, value in (base | found).items()) + "}"
+        )
     )
-    return st.dictionaries(st.sampled_from(list(keys)), values, max_size=2).map(write)
 
 
 def odd_configurations() -> SearchStrategy[str]:
