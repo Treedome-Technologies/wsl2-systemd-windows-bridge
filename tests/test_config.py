@@ -36,7 +36,7 @@ TEXT_SETTINGS = {
 QUOTES = ["'", '"', "<", ">", "&"]
 CURLY_QUOTES = ["‘", "’", "‚", "‛", "“", "”", "„"]
 FORBIDDEN = {
-    "folder": ["\\", *QUOTES, *CURLY_QUOTES],
+    "folder": ["\\", *QUOTES, *CURLY_QUOTES, "*", "?", "[", "]", "`"],
     "log": ["\\", *QUOTES, *CURLY_QUOTES],
     "source": [*QUOTES, *CURLY_QUOTES],
     "distro": ["\\", *QUOTES, *CURLY_QUOTES, " ", "/", ";", "$", "`", "(", ":", "@", "é", "٣"],
