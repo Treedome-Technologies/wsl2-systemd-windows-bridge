@@ -1,4 +1,5 @@
 __pycache__/
 config.toml
 install-state.json
+install-state.json.tmp
 generated/

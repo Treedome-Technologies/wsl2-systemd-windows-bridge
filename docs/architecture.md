@@ -1,19 +1,26 @@
 # Architecture
 
 ## Overview
-An installer, not a service. `setup-bridge.py` runs once in WSL: it loads the configuration through `settings.py`, links one systemd user target per trigger and event rule, turns on linger, and registers Windows Task Scheduler tasks through PowerShell over WSL interop. From then on nothing of the tool runs: Task Scheduler detects each trigger and runs `wsl.exe`, which starts the matching target, and the owner's units attached to that target run. A keep-alive task holds WSL open from logon. With the startup trigger, two more tasks hold it while nobody is signed in: a boot-hold task from boot, and a sign-out restart task that restarts the distro at each sign-out and holds it again, so every sign-in starts with working drives and Windows interop. Every task targets one distro: the configured one, or else the one install runs in. Uninstall reverses the steps recorded in the install record.
+An installer, not a service. `setup-bridge` runs once in WSL: it loads the configuration, links one systemd user target per trigger and event rule, turns on linger, and creates Windows Task Scheduler tasks through PowerShell over WSL interop. From then on nothing of the tool runs: Task Scheduler detects each trigger and runs `wsl.exe`, which starts the matching target, and the owner's units attached to that target run. A keep-alive task holds WSL open from logon. With the startup trigger, two more tasks hold it while nobody is signed in: a boot-hold task from boot, and a sign-out restart task that restarts the distro at each sign-out and holds it again, so every sign-in starts with working drives and Windows interop. Every task targets one distro: the configured one, or else the one install runs in. Uninstall reverses the steps recorded in the install record.
 
 ## Components
 | Component | Responsibility |
 |---|---|
-| `setup-bridge.py` | Command line; builds the task definitions and event subscriptions; probes, registers and unregisters tasks; links and unlinks targets; turns linger on and off; writes and reads the install record; rolls back a failed install |
-| `settings.py` | Loads the optional `config.toml`, applies the defaults, validates every value and rejects unknown keys; the trigger list (`TRIGGERS`), the event rule type (`Rule`), and the path of `powershell.exe` (`powershell()`) |
+| `setup-bridge` | The launcher: puts `src/` on Python's path and runs `cli.py`, from any current directory |
+| `src/wsl2_systemd_windows_bridge/` | The code, in the modules below |
+| `__init__.py` | `BridgeError`, the one error for problems the owner is told about |
+| `cli.py` | The command line and the log format |
+| `settings.py` | Loads the optional `config.toml`, applies the defaults, validates every value and rejects unknown keys; turns each event rule's source and ID into its XPath filter; the built-in triggers with their task names (`TRIGGER_TASKS`); the distro install runs in |
+| `tasks.py` | Builds the task definitions and event subscriptions as XML, and names the targets; calls nothing |
+| `windows.py` | Every PowerShell script and how it runs: reads the user, probes the task folder, creates and removes the tasks, elevated when needed |
+| `installer.py` | Install and uninstall: the order of the steps, the install record, the targets, linger, and undoing a failed install |
+| `commands.py` | Runs a program, logs it and turns a failure into a `BridgeError` |
 | `units/windows-<trigger>.target` | One target per built-in trigger: a description and `StopWhenUnneeded=yes`, nothing else |
 | `generated/windows-event-<name>.target` | One target per event rule, written by install (local, not in git) |
 | `config.example.toml` | Documents every setting at its default |
 | `config.toml` | The owner's optional configuration (local, not in git) |
-| `install-state.json` | The install record (local, not in git) |
-| `tests/` | `unittest` suites for the settings and the installer, with a fake for every command |
+| `install-state.json` | The install record: a JSON list of steps in the order they were taken, each its kind (`generate`, `link`, `linger`, `tasks`) and what undoing it takes (local, not in git) |
+| `tests/` | `pytest` suites that run the command as a black box on a simulated computer |
 | Windows Task Scheduler | Detects the triggers and runs the tasks (not part of the repo) |
 | Keep-alive task | "Start WSL2": runs `wsl.exe -d <distro> --exec /usr/bin/sleep infinity` as `InteractiveToken`, so WSL stays up while the user is logged on |
 | Update task | "Update WSL2": at logon and wake, runs `wsl.exe --update` with highest privileges, then starts the keep-alive task |
@@ -25,10 +32,10 @@ An installer, not a service. `setup-bridge.py` runs once in WSL: it loads the co
 Install:
 1. Refuse if the install record exists (REQ-045). Load and validate the configuration (REQ-046).
 2. If any task is needed: determine and validate the distro (REQ-047), read the Windows user's name and SID (`WindowsIdentity::GetCurrent()`, REQ-048), build every task's XML, and probe the task folder through COM `Schedule.Service`; refuse if any task name exists (REQ-049); note whether the folder exists.
-3. Record, then take, each step (REQ-057): `systemctl --user link` each built-in target; write and link each generated target; `loginctl enable-linger` if linger is off; register every task in one PowerShell run, elevated if the startup or update task is among them (the hold tasks exist only with the startup task; REQ-078).
-4. On any failure, run uninstall on what was recorded (REQ-058).
+3. Record, then take, each step (REQ-057): write each generated target; `systemctl --user link` each built-in target, then each generated one; with any task, `loginctl enable-linger` if linger is off (REQ-052), then create every task in one PowerShell run, elevated if the startup or update task is among them (the hold tasks exist only with the startup task; REQ-078).
+4. On any failure, run uninstall on what was recorded (REQ-058). With nothing enabled there is no step, and so no record.
 
-Uninstall: read the record; unregister the tasks newest first and remove the folder if install created it and it is empty; disable linger if install enabled it; stop then disable each target, newest first; delete the generated files and the empty `generated/` folder; delete the record.
+Uninstall: read the record and undo its steps, newest first: remove the tasks newest first, and the folder if install created it and it is empty; disable linger if install enabled it; stop then disable each target; delete the generated files and the empty `generated/` folder. Each step leaves the record once it is undone or its work turns out to be gone; one that fails stays, the rest goes on, and the exit status is 1 (REQ-069 to REQ-072). The record is deleted with its last step.
 
 A trigger firing:
 ```
@@ -45,15 +52,15 @@ Winlogon writes System event 7002 for the installing user
   -> wsl.exe -d <distro> --exec /usr/bin/sleep infinity   (a fresh distro boot, held until the next sign-out)
 ```
 
-PowerShell from WSL: the tool runs `powershell.exe -NoProfile -NonInteractive -Command <bootstrap>` and writes the script to its standard input; the bootstrap reads all of it as UTF-8 and runs it with `Invoke-Expression`. Elevated: the stdin script writes the inner script, embedded as base64, to `%TEMP%`, starts it with `Start-Process -Verb RunAs -File` (one UAC prompt), deletes it, and on failure reads the error from a second temp file.
+PowerShell from WSL: the tool runs `powershell.exe -NoProfile -NonInteractive -Command <bootstrap>` and writes the script to its standard input; the bootstrap reads all of it as UTF-8 and runs it with `Invoke-Expression`. Elevated: the stdin script writes the inner script, embedded as base64, to `%TEMP%`, starts it with `Start-Process -Verb RunAs -File` (one UAC prompt), deletes it, and on failure reads the error message from a second temp file beside the first.
 
 ## Trust boundaries and threat model
 | Boundary | Untrusted input | Threats | Mitigation |
 |---|---|---|---|
-| Configuration file | Folder, distro, rule names, logs, sources, IDs, queries | A value that ends a quoted PowerShell string, a task argument or XML markup and injects code or task settings, including into the elevated run; a typo silently changing what is installed | Patterns per value with no quotes (curly ones included, which PowerShell reads as plain quotes), backslashes or `<>&` (REQ-075); XML built and escaped by ElementTree (REQ-077); unknown keys and wrong types rejected (REQ-036, REQ-037); everything validated before any change (REQ-046) |
+| Configuration file | Folder, distro, rule names, logs, sources, IDs, queries | A value that ends a quoted PowerShell string, a task argument or XML markup and injects code or task settings, including into the elevated run; a typo silently changing what is installed | Patterns per value, matched against the whole text, with no quotes (curly ones included, which PowerShell reads as plain quotes) or `<>&`, and backslashes only in an event source (REQ-075); no control character or line break anywhere, so no value can end the here-string around a task's XML (REQ-076); XML built and escaped by ElementTree (REQ-077); unknown keys and wrong types rejected (REQ-036, REQ-037); everything validated before any change (REQ-046) |
 | WSL to Windows (interop) | Scripts the tool builds; the Windows user name and SID read back | Quoting errors or a too-long command line breaking a script; a script half-run reported as success | Scripts on standard input to a fixed bootstrap (REQ-095); stop at the first error and an exit status that reflects it (REQ-092, REQ-093); elevated errors reported back (REQ-094); the user name and SID only ever placed in XML (REQ-077) and kept nowhere else (REQ-086) |
 | Elevation (UAC) | The elevated script in `%TEMP%` | More privilege than needed; a script left on disk; another process of the same user changing the script between write and elevated start | Elevation only for the startup task (with the hold tasks it brings) or the update task (REQ-078), once per run (REQ-079); the script deleted afterwards (REQ-083). Accepted: a process already running as the user can tamper with `%TEMP%`, as with any UAC prompt it could also trigger itself |
-| Task Scheduler | The registered tasks | Tasks running with more rights than needed; a stored password; tasks replaced or deleted that the tool doesn't own | Normal privileges except the update task (REQ-080, REQ-081); `S4U` (startup, boot-hold and sign-out restart tasks) and `InteractiveToken`, no password (REQ-082); install refuses existing names (REQ-049); uninstall removes only recorded tasks and only a folder it created (REQ-061, REQ-062) |
+| Task Scheduler | The created tasks | Tasks running with more rights than needed; a stored password; tasks replaced or deleted that the tool doesn't own | Normal privileges except the update task (REQ-080, REQ-081); `S4U` (startup, boot-hold and sign-out restart tasks) and `InteractiveToken`, no password (REQ-082); install refuses existing names (REQ-049); uninstall removes only recorded tasks and only a folder it created (REQ-061, REQ-062) |
 | Event logs | Entries matched by a rule; the sign-out event | A rule firing on entries anyone can write, starting the owner's units; another account's sign-out, or a forged sign-out event, restarting the owner's distro | The owner chooses each rule's log and filter; a target only starts the owner's own units, with no data from the entry passed on. The sign-out restart task matches only `Microsoft-Windows-Winlogon` event 7002 in the System log whose `UserSid` is the installing user's SID (REQ-020, REQ-021); only the system writes the System log (an administrator could too, but already controls the machine), and the worst a forged entry does is restart the distro |
 | Repository | Files in git | A user name, tool folder path or mount root leaking | Read at install, found with `wslpath`, bare program names (REQ-084); local files ignored (REQ-087) |
 
@@ -85,12 +92,15 @@ PowerShell from WSL: the tool runs `powershell.exe -NoProfile -NonInteractive -C
 - **Script on standard input:** the command line stays small however many tasks there are (Windows' limit is 32767 characters), with no quoting. `-Command -` would run stdin line by line and break multi-line constructs. Verified: a 60 KB script, here-strings, caught exceptions, non-ASCII text, and the exit code all work.
 - **`exit 0` at the end of every script:** an exception the script catches itself still makes `powershell.exe` exit 1 (observed).
 - **Elevated runs through a temp file:** an elevated process cannot read the caller's stdin, and its output cannot be captured, so failure comes back through a second temp file.
-- **One elevation for all tasks:** registration and unregistration are each one PowerShell run, elevated only when the startup or update task is involved; it comes last in install so a declined prompt rolls back everything.
+- **One elevation for all tasks:** creating and removing them are each one PowerShell run, elevated only when the startup or update task is involved; it comes last in install so a declined prompt rolls back everything.
 - **Event subscriptions as `QueryList` XML:** built with ElementTree for escaping. A rule's XPath is its own query, or `*[System[Provider[@Name='..'] and EventID=..]]` from its source and/or ID.
 - **Session triggers for the installing user:** `SessionStateChangeTrigger` with `UserId`, so another account's lock does not fire them.
 - **Task names in Task Scheduler's wording:** Title Case "On ..." ("On Lock", "On Local Connect"); rule tasks "On Event \<name\>"; fixed "Start WSL2", "Update WSL2", "Start WSL2 At Startup" and "Restart WSL2 After Sign-out". Targets keep systemd-style names.
 - **One-level task folder:** a single folder to probe, record and remove.
-- **Install record written before each step:** uninstall reverses exactly what happened, newest first, so editing the configuration in between is safe, and a failed install rolls back by running uninstall, which tolerates steps that never happened.
+- **Install record written before each step:** uninstall reverses exactly what happened, newest first, so editing the configuration in between is safe, and a failed install rolls back by running uninstall, which tolerates steps that never happened. The record is written to a temporary file that then replaces it, so being killed leaves a whole record, the old or the new one.
+- **Generated targets written before any link:** undoing newest first then unlinks every target before it deletes a file.
+- **Work already gone is told from failure by the error:** `systemctl stop` says "not loaded" and `disable` says "does not exist"; `Unregister-ScheduledTask` fails with the category `ObjectNotFound` (not yet confirmed on a real system). Every other error fails the step. The probe treats a task or folder it isn't allowed to read as an error, not as missing, or the rollback of the failing create could remove someone else's task.
+- **Exact folder names when removing:** `Unregister-ScheduledTask` takes wildcards (not yet confirmed on a real system), so `*` and `?`, which Windows doesn't allow in a folder name anyway, are refused in the configuration. For a folder name with `[`, `]` or a backtick, the remove script also looks the tasks up by exact comparison.
 - **Stop before disable:** disabling an active unit removes its file from under it and can leave it failed (observed with a timer).
 - **`disable` undoes `link`:** it removes the link also for units with no `[Install]` section and for links whose file is gone (verified; the unit folder ends byte-identical).
 - **Linger owned only if turned on:** recorded only when install enabled it, so uninstall never turns off linger that was already on.
@@ -100,8 +110,10 @@ PowerShell from WSL: the tool runs `powershell.exe -NoProfile -NonInteractive -C
 ## Dependencies
 | Dependency | Why | License |
 |---|---|---|
-| Python 3.11+ standard library | `tomllib`, `xml.etree.ElementTree`, `subprocess`, `logging`, `unittest` | PSF |
+| Python 3.11+ standard library | `tomllib`, `xml.etree.ElementTree`, `subprocess`, `logging`, `argparse` | PSF |
 | systemd (`systemctl`, `loginctl`) in WSL | User targets and linger | LGPL-2.1+ (part of the distro) |
 | `wslpath`, `wsl.exe` | Path mapping and interop, starting commands in WSL | Part of WSL (MIT) |
-| Windows PowerShell, Task Scheduler, `conhost.exe`, `schtasks.exe` | Registering and running the tasks | Part of Windows (proprietary) |
+| Windows PowerShell, Task Scheduler, `conhost.exe`, `schtasks.exe` | Creating, removing and running the tasks | Part of Windows (proprietary) |
 | `systemd-analyze` (tests only, optional) | Verifies the target files | LGPL-2.1+ |
+| pytest (tests only) | Runs the tests | MIT |
+| Hypothesis (tests only) | Generates input for the property-based tests | MPL-2.0 |

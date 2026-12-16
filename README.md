@@ -1,75 +1,60 @@
 # wsl2-systemd-windows-bridge
 
-Run systemd units in WSL2 on Windows events. Task Scheduler detects each
-trigger (startup, lock, unlock, logon, wake, an event-log entry, ...) and
-starts a matching systemd user target in WSL, so your own units run on it with
-a plain `WantedBy=`. WSL starts at boot, before anyone signs in, and is held
-running from then on so user services stay up.
+Run systemd units in WSL2 on Windows events: startup, sign-in, lock, unlock, wake from sleep, an event-log entry and more. Windows Task Scheduler detects each event and starts a matching systemd target in WSL, so your own units run on it with a plain `WantedBy=`. It also keeps WSL running from boot, signed in or not, so your user services stay up.
 
-| Target | Task | Task Scheduler trigger |
+## What you get
+
+| Target | Windows task | Starts when |
 |---|---|---|
-| `windows-startup.target` | On Startup | At startup (before anyone signs in) |
-| `windows-logon.target` | On Logon | At log on |
-| `windows-lock.target` | On Lock | On workstation lock |
-| `windows-unlock.target` | On Unlock | On workstation unlock |
-| `windows-connect-local.target` | On Local Connect | On connection to user session (local) |
-| `windows-disconnect-local.target` | On Local Disconnect | On disconnect from user session (local) |
-| `windows-connect-remote.target` | On Remote Connect | On connection to user session (remote) |
-| `windows-disconnect-remote.target` | On Remote Disconnect | On disconnect from user session (remote) |
-| `windows-idle.target` | On Idle | On idle |
-| `windows-resume.target` | On Resume | On an event: wake from sleep |
-| `windows-event-<name>.target` | On Event \<name\> | On an event: your own rules in `config.toml` |
+| `windows-startup.target` | On Startup | Windows has started, before anyone signs in |
+| `windows-logon.target` | On Logon | you sign in |
+| `windows-lock.target` | On Lock | you lock your session |
+| `windows-unlock.target` | On Unlock | you unlock it |
+| `windows-connect-local.target` | On Local Connect | your session is connected at the computer itself |
+| `windows-disconnect-local.target` | On Local Disconnect | your session is disconnected there |
+| `windows-connect-remote.target` | On Remote Connect | your session is connected over Remote Desktop |
+| `windows-disconnect-remote.target` | On Remote Disconnect | your session is disconnected from Remote Desktop |
+| `windows-idle.target` | On Idle | the computer becomes idle |
+| `windows-resume.target` | On Resume | the computer wakes from sleep |
+| `windows-event-<name>.target` | On Event \<name\> | an event-log entry matches your own rule |
 
-The tasks that keep WSL running are "Start WSL2" and "Update WSL2".
+Four more tasks keep WSL running and up to date:
 
-The rest of Task Scheduler is covered by systemd itself:
+| Windows task | What it does |
+|---|---|
+| Start WSL2 | Keeps WSL running while you are signed in |
+| Start WSL2 At Startup | Starts WSL at boot and keeps it running before anyone signs in |
+| Restart WSL2 After Sign-out | Restarts the distro each time you sign out and keeps it running |
+| Update WSL2 | Updates WSL when you sign in and on wake, then starts "Start WSL2" |
 
-- **On a schedule:** systemd timers (`OnCalendar=`).
-- **Sign-out and shutdown:** both end WSL, which shuts systemd down normally,
-  so use `ExecStop=` on a running service.
-
-There is no trigger for going to sleep: Task Scheduler cannot run anything
-before sleep either.
+**Each sign-out restarts the distro.** Your units stop and start again, and unsaved work in WSL is lost. WSL left running through a sign-out would lose access to the Windows drives and programs. To avoid the restart, turn off the `startup` trigger or `keepalive`; WSL then doesn't run while you are signed out.
 
 ## Requirements
 
-WSL2 with systemd enabled (`[boot] systemd=true` in `/etc/wsl.conf`) and
-interop on (the default). WSL1 is not supported.
-
-## Configuration
-
-Everything is enabled by default and `config.toml` is optional. To change
-something, copy `config.example.toml` to `config.toml` and edit it:
-
-- `[triggers]` turns individual triggers off.
-- `[tasks]` sets the Task Scheduler folder (default
-  `\wsl2-systemd-windows-bridge\`), the distro, and the tasks that keep WSL
-  running, with an optional `wsl --update` before it starts.
-- `[[event_rule]]` adds your own event-log triggers, by log plus source
-  and/or event ID, or an XPath query.
+- WSL2 with systemd on (`[boot]` `systemd=true` in `/etc/wsl.conf`) and Windows interop on, which is the default
+- Python 3.11 or later, with nothing else to install
 
 ## Install
 
+Run in the WSL distro you want to use, from the tool's folder:
+
 ```bash
-./setup-bridge.py install
-./setup-bridge.py uninstall
+./setup-bridge install
 ```
 
-Install links the targets, turns on linger, and creates one Windows task per
-trigger and rule (plus the keep-alive tasks) in the Task Scheduler folder.
-Uninstall undoes exactly what install did. To apply a changed `config.toml`,
-uninstall, then install again.
+By default, install and uninstall each show one Windows administrator prompt.
 
-- With the `startup` trigger or `update = true` (both on by default), install
-  and uninstall show one UAC prompt: only an administrator can create a task
-  that runs before sign-in or with highest privileges.
-- Install refuses to replace an existing task with the same name.
-- Linger is turned on only if it was off, and turned off on uninstall only if
-  install turned it on.
+**Keep the tool's folder in place until you uninstall.** The installed targets are links into it. To move or delete the folder, uninstall first.
 
-## Reacting to a trigger
+To undo everything, also after an interrupted install:
 
-Add the targets to your unit's `[Install]` section and enable it:
+```bash
+./setup-bridge uninstall
+```
+
+## Use
+
+Attach your unit to one or more targets and enable it with `systemctl --user enable`:
 
 ```ini
 [Service]
@@ -80,25 +65,47 @@ ExecStart=/path/to/your-script
 WantedBy=windows-unlock.target windows-resume.target
 ```
 
-Your unit runs every time the trigger fires. To try it without locking the
-screen: `systemctl --user start windows-unlock.target`.
+It runs each time the event happens. To try it without the event, run `systemctl --user start windows-unlock.target`.
 
-## Logs
+There are no targets for sign-out and shutdown: both stop your units in order, so use `ExecStop=`. Windows offers no trigger before sleep. For schedules, use systemd timers.
 
-One line per trigger firing:
+### Settings
+
+Everything is on by default. To change something, copy `config.example.toml`, which explains every setting, to `config.toml` and edit it. Then uninstall and install again.
+
+- `[triggers]` turns single triggers off.
+- `[tasks]` sets the Task Scheduler folder and the distro, and turns `keepalive` and `update` off.
+- `[on_battery]` sets which tasks run on battery; all do by default. A task that is off there doesn't start on battery and ends when the computer switches to it. With `keepalive` or `hold` off, WSL and your services may stop on battery.
+- `[[event_rule]]` adds a trigger on event-log entries, by source, event ID or an XPath query.
+
+### Logs
+
+Each event adds one "Reached target" line to your journal:
 
 ```bash
 journalctl --user -u 'windows-*.target' --grep 'Reached target' -f
 ```
 
-Each firing logs "Reached target" and then "Stopped target" (the target
-resets so the next firing is logged too); the filter keeps the first. To see
-your own units alongside, use `-u 'windows-*.target' -u your-unit.service -f`
-without the filter. The Windows side is in Task Scheduler's history for each
-task.
+The Windows side is in each task's history in Task Scheduler.
 
-## Tests
+## Guarantees
 
-```bash
-python3 -m unittest discover -s tests
-```
+- A failed install is undone. Install never replaces an existing Windows task.
+- Uninstall reverses exactly what install did, whatever the settings now say. If a step fails, it finishes the others, says what failed and exits with 1; run it again to finish.
+- Linger, which keeps your systemd user services running without a login, is turned on only if it was off, and turned off again only in that case.
+
+## Security
+
+- An administrator prompt appears only when a task needs it: the ones that run while nobody is signed in, and the WSL update.
+- Only the WSL update runs with administrator rights. All other tasks have your normal rights.
+- No password is stored, and nothing but the WSL update uses the network.
+- An event rule can fire on any entry that matches, and some logs can be written to by any program. The entry's content is never passed to your units.
+
+## Known limits
+
+- Linux GUI windows (WSLg) don't show when WSL was started before you signed in, until WSL restarts. Save your work, run `wsl --shutdown` in Windows, then start the task "Start WSL2" in Task Scheduler.
+- Whether your services can reach Windows drives and programs while nobody is signed in is up to Windows and WSL.
+
+## License
+
+MIT; see [LICENSE](LICENSE).
