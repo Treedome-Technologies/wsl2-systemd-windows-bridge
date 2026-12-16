@@ -185,7 +185,8 @@ def test_long_scripts(sandbox: Sandbox) -> None:
     assert create.script.count("Register-ScheduledTask") == 10
     commands = {tuple(call.arguments) for call in calls}
     assert len(commands) == 1
-    assert len(" ".join(commands.pop())) < WINDOWS_LIMIT
+    command = commands.pop()
+    assert len(" ".join(command)) < WINDOWS_LIMIT
     sandbox.config.unlink()
     assert sandbox.snapshot() == before
 
