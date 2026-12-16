@@ -331,7 +331,7 @@ def test_forbidden_character_is_refused(setting: str, character: str, data: Data
     """test_forbidden_character_is_refused
 
     A forbidden character anywhere in an otherwise valid text is refused, with the setting's name,
-    and changes nothing (REQ-036, REQ-042, REQ-075).
+    and changes nothing (REQ-036, REQ-042, REQ-076).
 
     Args:
         setting (str): The text setting.
@@ -349,7 +349,7 @@ def test_control_character_is_refused(setting: str, kind: str, data: DataObject)
     """test_control_character_is_refused
 
     A control character, a separator or a character XML can't hold, anywhere in an otherwise valid
-    text, is refused with the setting's name and changes nothing (REQ-042, REQ-076).
+    text, is refused with the setting's name and changes nothing (REQ-042, REQ-077).
 
     Args:
         setting (str): The text setting.
@@ -373,7 +373,7 @@ def test_valid_values_arrive_unchanged(
     """test_valid_values_arrive_unchanged
 
     Any valid text is accepted and reaches Windows as it is, in exactly the expected tasks, and
-    uninstall finds them all again (REQ-036, REQ-039, REQ-075, REQ-077, REQ-096).
+    uninstall finds them all again (REQ-036, REQ-039, REQ-076, REQ-078, REQ-097).
 
     Args:
         folder (str): The task folder.

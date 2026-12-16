@@ -60,7 +60,7 @@ def test_elevation(sandbox: Sandbox, config: Config, elevated: bool) -> None:
     """test_elevation
 
     Creating and removing the tasks each ask for elevation once, and only when a task needs an
-    administrator; reading never does (REQ-078, REQ-079).
+    administrator; reading never does (REQ-079, REQ-080).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -82,7 +82,7 @@ def test_elevation(sandbox: Sandbox, config: Config, elevated: bool) -> None:
 def test_failed_install_asks_at_most_once_each(sandbox: Sandbox) -> None:
     """test_failed_install_asks_at_most_once_each
 
-    A failed install doesn't repeat the elevated runs (REQ-079).
+    A failed install doesn't repeat the elevated runs (REQ-080).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -99,7 +99,7 @@ def test_scripts_stop_at_the_first_error(sandbox: Sandbox) -> None:
     """test_scripts_stop_at_the_first_error
 
     Every script, and the real script inside an elevated one, turns errors into failures before it
-    does anything, and ends with `exit 0` (REQ-092, REQ-093).
+    does anything, and ends with `exit 0` (REQ-093, REQ-094).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -119,7 +119,7 @@ def test_exit_status_decides(sandbox: Sandbox) -> None:
     """test_exit_status_decides
 
     A run that prints errors but exits with 0 succeeded, and a silent one that exits otherwise
-    failed (REQ-093).
+    failed (REQ-094).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -135,8 +135,8 @@ def test_exit_status_decides(sandbox: Sandbox) -> None:
 def test_elevated_error_is_reported(sandbox: Sandbox, step: str) -> None:
     """test_elevated_error_is_reported
 
-    The error text of an elevated run reaches the owner, non-ASCII letters included (REQ-070,
-    REQ-089, REQ-094, REQ-096).
+    The error text of an elevated run reaches the owner, non-ASCII letters included (REQ-071,
+    REQ-090, REQ-095, REQ-097).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -155,7 +155,7 @@ def test_elevated_error_is_reported(sandbox: Sandbox, step: str) -> None:
 def test_elevated_run_cleans_up(sandbox: Sandbox) -> None:
     """test_elevated_run_cleans_up
 
-    An elevated run deletes the script file it wrote once the elevated process ends (REQ-083).
+    An elevated run deletes the script file it wrote once the elevated process ends (REQ-084).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -169,7 +169,7 @@ def test_long_scripts(sandbox: Sandbox) -> None:
     """test_long_scripts
 
     Scripts far beyond Windows' command-line limit arrive whole, on standard input, with the same
-    short command line every time (REQ-013, REQ-095).
+    short command line every time (REQ-013, REQ-096).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -194,7 +194,7 @@ def test_non_ascii_text(sandbox: Sandbox) -> None:
     """test_non_ascii_text
 
     Non-ASCII text goes to PowerShell and comes back unchanged, and both sides are told to use
-    UTF-8 (REQ-096).
+    UTF-8 (REQ-097).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -217,7 +217,7 @@ def test_non_ascii_text(sandbox: Sandbox) -> None:
 def test_powershell_is_found_through_wslpath(default_install: Installed) -> None:
     """test_powershell_is_found_through_wslpath
 
-    PowerShell is run from where `wslpath` says it is, whatever the drive mount root (REQ-100). The
+    PowerShell is run from where `wslpath` says it is, whatever the drive mount root (REQ-101). The
     stand-in for a PowerShell on `PATH` refuses to run, and the one `wslpath` names answers.
 
     Args:

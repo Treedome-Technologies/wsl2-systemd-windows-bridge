@@ -142,7 +142,7 @@ def test_local_files_are_ignored() -> None:
     """test_local_files_are_ignored
 
     The configuration, the install record and the generated targets are excluded from version
-    control, and the example isn't (REQ-087).
+    control, and the example isn't (REQ-088).
     """
     entries = {line.strip().strip("/") for line in read(".gitignore").splitlines()}
     assert entries >= LOCAL_FILES
@@ -152,7 +152,7 @@ def test_local_files_are_ignored() -> None:
 def test_readme_says_the_tool_folder_must_stay() -> None:
     """test_readme_says_the_tool_folder_must_stay
 
-    The README tells the owner not to move or delete the tool folder while installed (REQ-108).
+    The README tells the owner not to move or delete the tool folder while installed (REQ-109).
     """
     paragraphs = re.split(r"\n\s*\n", read("README.md").lower())
     told = [
@@ -168,7 +168,7 @@ def test_readme_says_the_tool_folder_must_stay() -> None:
 def test_standard_library_only() -> None:
     """test_standard_library_only
 
-    The tool imports nothing but its own modules and the standard library (REQ-099).
+    The tool imports nothing but its own modules and the standard library (REQ-100).
     """
     assert imported_modules() <= set(sys.stdlib_module_names)
 
@@ -176,7 +176,7 @@ def test_standard_library_only() -> None:
 def test_no_network_modules() -> None:
     """test_no_network_modules
 
-    The tool imports no module that talks to the network (REQ-085).
+    The tool imports no module that talks to the network (REQ-086).
     """
     assert not imported_modules() & NETWORK_MODULES
 
@@ -185,7 +185,7 @@ def test_no_network_modules() -> None:
 def test_nothing_personal(name: str) -> None:
     """test_nothing_personal
 
-    No shipped file names a home folder, a Windows user, a SID or a drive mount (REQ-084).
+    No shipped file names a home folder, a Windows user, a SID or a drive mount (REQ-085).
 
     Args:
         name (str): A file or folder in the repository.

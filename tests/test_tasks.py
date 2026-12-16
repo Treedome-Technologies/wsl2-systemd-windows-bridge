@@ -246,7 +246,7 @@ def test_logon_types(rules_install: Installed) -> None:
     """test_logon_types
 
     The startup, boot-hold and sign-out restart tasks run whether or not the user is logged on; all
-    the others run in the user's session (REQ-008, REQ-009, REQ-019, REQ-020, REQ-082).
+    the others run in the user's session (REQ-008, REQ-009, REQ-019, REQ-020, REQ-083).
 
     Args:
         rules_install (Installed): An install with event rules.
@@ -259,7 +259,7 @@ def test_logon_types(rules_install: Installed) -> None:
 def test_run_levels(rules_install: Installed) -> None:
     """test_run_levels
 
-    Only the update task runs with highest privileges (REQ-080, REQ-081).
+    Only the update task runs with highest privileges (REQ-081, REQ-082).
 
     Args:
         rules_install (Installed): An install with event rules.
@@ -318,8 +318,8 @@ def test_rule_subscription(rules_install: Installed, name: str, log: str, query:
     """test_rule_subscription
 
     A rule task, named after its rule, fires on exactly the entries the rule describes, with XML
-    characters and non-ASCII text intact (REQ-013, REQ-015, REQ-016, REQ-017, REQ-039, REQ-077,
-    REQ-096).
+    characters and non-ASCII text intact (REQ-013, REQ-015, REQ-016, REQ-017, REQ-039, REQ-078,
+    REQ-097).
 
     Args:
         rules_install (Installed): An install with event rules.
@@ -467,7 +467,7 @@ def test_tasks_do_not_wait_for_the_network(rules_install: Installed) -> None:
     """test_tasks_do_not_wait_for_the_network
 
     No task needs a network connection to start, so the keep-alive also starts offline (REQ-025,
-    REQ-085).
+    REQ-086).
 
     Args:
         rules_install (Installed): An install with event rules.
@@ -510,7 +510,7 @@ def test_battery_setting_covers_only_its_tasks(sandbox: Sandbox, setting: str) -
 def test_no_credentials(rules_install: Installed) -> None:
     """test_no_credentials
 
-    No task uses a stored password and no script handles one (REQ-082).
+    No task uses a stored password and no script handles one (REQ-083).
 
     Args:
         rules_install (Installed): An install with event rules.
@@ -525,7 +525,7 @@ def test_tasks_name_windows_programs_bare(rules_install: Installed) -> None:
     """test_tasks_name_windows_programs_bare
 
     Tasks run only `conhost.exe`, `wsl.exe` and `schtasks.exe`, without a location, and only the
-    update task downloads anything (REQ-084, REQ-085).
+    update task downloads anything (REQ-085, REQ-086).
 
     Args:
         rules_install (Installed): An install with event rules.
@@ -539,7 +539,7 @@ def test_tasks_name_windows_programs_bare(rules_install: Installed) -> None:
 def test_user_name_is_escaped(sandbox: Sandbox) -> None:
     """test_user_name_is_escaped
 
-    A user name with XML characters and non-ASCII letters arrives unchanged (REQ-077, REQ-096).
+    A user name with XML characters and non-ASCII letters arrives unchanged (REQ-078, REQ-097).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.

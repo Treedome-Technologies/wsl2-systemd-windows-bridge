@@ -23,8 +23,9 @@ The interface the stand-ins accept, beyond what the requirements say:
     or one `exists:<task name>` line per task found;
   - create holds one `Register-ScheduledTask -TaskPath '<folder>' -TaskName '<name>' -Xml @'`, the
     XML on its own lines and `'@` per task;
-  - remove holds one `Unregister-ScheduledTask -TaskPath '<folder>' -TaskName '<name>'` per task,
-    and `DeleteFolder(` only when install created the folder.
+  - remove holds, per task, `Get-ScheduledTask -TaskPath '<folder>' -TaskName '<name>'`, then
+    `.Source -eq '<source>'`, then `Unregister-ScheduledTask`, and prints `kept:<name>` for a task
+    with another source; and `DeleteFolder(` only when install created the folder.
 - Create and remove may be elevated: the script on standard input then holds `-Verb RunAs` and the
   real script as `FromBase64String('<base64 of UTF-8>')`. A failure prints its error text on
   standard output and exits 1.
@@ -351,6 +352,7 @@ class Sandbox:
             "folders": {"\\": {"Someone Else's Task": "<Task/>"}},
             "active": [],
             "holds": 0,
+            "hidden": [],
             "identity": [USER, SID],
         }
         self.clear_faults()

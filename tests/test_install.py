@@ -1,6 +1,7 @@
 """Checks what install does, in which order, and that a failed install leaves nothing behind."""
 
 import os
+import re
 
 import pytest
 from conftest import RULES, Installed
@@ -39,7 +40,7 @@ NOT_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="root ignores file permi
 def test_success(default_install: Installed) -> None:
     """test_success
 
-    A complete install exits with success and leaves a record (REQ-056, REQ-105).
+    A complete install exits with success and leaves a record (REQ-056, REQ-106).
 
     Args:
         default_install (Installed): The default install.
@@ -114,7 +115,7 @@ def test_nothing_enabled(sandbox: Sandbox) -> None:
     """test_nothing_enabled
 
     With nothing enabled, install calls no Windows program, leaves linger alone and succeeds, and
-    so does uninstall (REQ-051, REQ-055, REQ-105).
+    so does uninstall (REQ-051, REQ-055, REQ-106).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -265,6 +266,26 @@ def test_task_created_after_the_probe(sandbox: Sandbox) -> None:
     assert sandbox.snapshot() == before
 
 
+def test_hidden_task_survives_the_undo(sandbox: Sandbox) -> None:
+    """test_hidden_task_survives_the_undo
+
+    When a task of another account's is in the way and the probe can't see it, install fails and its
+    undo leaves that task alone (REQ-048, REQ-057, REQ-062).
+
+    Args:
+        sandbox (Sandbox): A fresh sandbox.
+    """
+    sandbox.configure(SMALL)
+    other = "<Task><RegistrationInfo><Source>other</Source></RegistrationInfo></Task>"
+    name = "On Event one"
+    sandbox.state |= {"hidden": [name], "folders": {"\\": {}, FOLDER: {name: other}}}
+    before = sandbox.snapshot()
+    error = sandbox.install(status=1).err
+    assert "already exists" in error
+    assert re.search(rf"WARNING.*{name}", error)
+    assert sandbox.snapshot() == before
+
+
 def test_steps_are_recorded_first(rules_install: Installed) -> None:
     """test_steps_are_recorded_first
 
@@ -303,7 +324,7 @@ def test_failed_step_is_undone(sandbox: Sandbox, step: str, mode: str) -> None:
     """test_failed_step_is_undone
 
     When a step fails, with or without having had its effect, everything is as before, the error is
-    shown and install exits with 1 (REQ-057, REQ-058, REQ-089).
+    shown and install exits with 1 (REQ-057, REQ-058, REQ-090).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -361,7 +382,7 @@ def test_failed_linger_read(sandbox: Sandbox) -> None:
 def test_missing_powershell(sandbox: Sandbox) -> None:
     """test_missing_powershell
 
-    When Windows PowerShell can't be started, install fails cleanly (REQ-058, REQ-098).
+    When Windows PowerShell can't be started, install fails cleanly (REQ-058, REQ-099).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -419,7 +440,7 @@ def test_failed_undo_can_be_finished_later(sandbox: Sandbox, undo: str) -> None:
     """test_failed_undo_can_be_finished_later
 
     When undoing a failed install fails too, the rest is undone and a later uninstall finishes it
-    (REQ-057, REQ-058, REQ-069, REQ-072).
+    (REQ-057, REQ-058, REQ-070, REQ-073).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -443,7 +464,7 @@ def test_interrupted_install_can_be_undone(sandbox: Sandbox, step: str, mode: st
     """test_interrupted_install_can_be_undone
 
     After an install that is killed or stopped with Ctrl+C at any step, uninstall puts everything
-    back (REQ-056, REQ-071, REQ-097).
+    back (REQ-056, REQ-072, REQ-098).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -462,7 +483,7 @@ def test_interrupted_install_can_be_undone(sandbox: Sandbox, step: str, mode: st
 def test_install_killed_between_two_tasks(sandbox: Sandbox) -> None:
     """test_install_killed_between_two_tasks
 
-    Uninstall also removes the tasks of a create run that only got halfway (REQ-061, REQ-097).
+    Uninstall also removes the tasks of a create run that only got halfway (REQ-061, REQ-098).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -482,7 +503,7 @@ def test_user_stays_out_of_local_files(rules_install: Installed) -> None:
     """test_user_stays_out_of_local_files
 
     No file in the tool folder, the home or the temporary folder holds the Windows user's name or
-    SID (REQ-086).
+    SID (REQ-087).
 
     Args:
         rules_install (Installed): An install with event rules.
@@ -499,7 +520,7 @@ def test_user_stays_out_of_local_files(rules_install: Installed) -> None:
 def test_tool_folder_with_unusual_name(tmp_path_factory: pytest.TempPathFactory) -> None:
     """test_tool_folder_with_unusual_name
 
-    The tool works from a folder with spaces and non-ASCII letters in its name (REQ-049, REQ-096).
+    The tool works from a folder with spaces and non-ASCII letters in its name (REQ-049, REQ-097).
 
     Args:
         tmp_path_factory (pytest.TempPathFactory): Makes the temporary folder.

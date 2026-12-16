@@ -1,6 +1,7 @@
 """Checks that uninstall reverses what install recorded, and nothing else."""
 
 import os
+import re
 
 import pytest
 from conftest import RULES
@@ -68,8 +69,8 @@ def test_reverses_everything(sandbox: Sandbox) -> None:
     """test_reverses_everything
 
     After install and uninstall, linked targets, linger, tasks, folder, generated files and record
-    are as before, and the exit status is 0 (REQ-059, REQ-061, REQ-062, REQ-063, REQ-066, REQ-067,
-    REQ-068, REQ-071, REQ-106).
+    are as before, and the exit status is 0 (REQ-059, REQ-061, REQ-063, REQ-064, REQ-067, REQ-068,
+    REQ-069, REQ-072, REQ-107).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -101,8 +102,8 @@ def test_holds_are_ended(sandbox: Sandbox) -> None:
 def test_holds_that_cannot_be_ended(sandbox: Sandbox) -> None:
     """test_holds_that_cannot_be_ended
 
-    When ending the holds fails, uninstall says so and the next one tries again (REQ-060, REQ-070,
-    REQ-072).
+    When ending the holds fails, uninstall says so and the next one tries again (REQ-060, REQ-071,
+    REQ-073).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -120,7 +121,7 @@ def test_holds_that_cannot_be_ended(sandbox: Sandbox) -> None:
 def test_holds_outlast_a_declined_removal(sandbox: Sandbox) -> None:
     """test_holds_outlast_a_declined_removal
 
-    While the tasks are still there, their holds keep running (REQ-060, REQ-072).
+    While the tasks are still there, their holds keep running (REQ-060, REQ-073).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -136,7 +137,7 @@ def test_order(sandbox: Sandbox) -> None:
     """test_order
 
     Uninstall undoes the newest step first: tasks, linger, then the targets in reverse, each stopped
-    before it is unlinked, with the generated files deleted last (REQ-059, REQ-065, REQ-066).
+    before it is unlinked, with the generated files deleted last (REQ-059, REQ-066, REQ-067).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -198,7 +199,7 @@ def test_works_outside_the_installing_distro_environment(sandbox: Sandbox) -> No
 def test_existing_task_folder_stays(sandbox: Sandbox, content: str) -> None:
     """test_existing_task_folder_stays
 
-    A task folder that was there before install stays, even when empty (REQ-053, REQ-062).
+    A task folder that was there before install stays, even when empty (REQ-053, REQ-063).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -221,7 +222,7 @@ def test_created_folder_in_use_stays(sandbox: Sandbox, added: str) -> None:
     """test_created_folder_in_use_stays
 
     A task folder install created stays when the owner has since put a task or a folder in it, and
-    uninstall still succeeds (REQ-062, REQ-071, REQ-106).
+    uninstall still succeeds (REQ-063, REQ-072, REQ-107).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -240,10 +241,31 @@ def test_created_folder_in_use_stays(sandbox: Sandbox, added: str) -> None:
     assert not sandbox.record.exists()
 
 
+def test_task_of_another_install_stays(sandbox: Sandbox) -> None:
+    """test_task_of_another_install_stays
+
+    A task that has a recorded name but came from elsewhere stays, with a warning, and uninstall
+    still succeeds (REQ-072, REQ-062, REQ-107).
+
+    Args:
+        sandbox (Sandbox): A fresh sandbox.
+    """
+    sandbox.install()
+    state = sandbox.state
+    other = re.sub(
+        r"<Source>.*?</Source>", "<Source>other</Source>", state["folders"][FOLDER]["On Lock"]
+    )
+    state["folders"][FOLDER]["On Lock"] = other
+    sandbox.state = state
+    assert re.search(r"WARNING.*On Lock", sandbox.uninstall().err)
+    assert sandbox.state["folders"][FOLDER] == {"On Lock": other}
+    assert not sandbox.record.exists()
+
+
 def test_root_folder_is_never_removed(sandbox: Sandbox) -> None:
     """test_root_folder_is_never_removed
 
-    Tasks in the root folder are removed one by one, next to everyone else's (REQ-030, REQ-062).
+    Tasks in the root folder are removed one by one, next to everyone else's (REQ-030, REQ-063).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -257,7 +279,7 @@ def test_root_folder_is_never_removed(sandbox: Sandbox) -> None:
 def test_linger_that_was_on_stays(sandbox: Sandbox) -> None:
     """test_linger_that_was_on_stays
 
-    Uninstall leaves linger on when install found it on (REQ-063).
+    Uninstall leaves linger on when install found it on (REQ-064).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -273,7 +295,7 @@ def test_failed_step_is_kept_and_the_rest_undone(sandbox: Sandbox, step: str) ->
     """test_failed_step_is_kept_and_the_rest_undone
 
     When one step fails, uninstall reports it, finishes the others and exits with 1; the next
-    uninstall does only what is left (REQ-069, REQ-070, REQ-072, REQ-089, REQ-106, REQ-107).
+    uninstall does only what is left (REQ-070, REQ-071, REQ-073, REQ-090, REQ-107, REQ-108).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -303,8 +325,8 @@ def test_failed_stop(sandbox: Sandbox, name: str) -> None:
     """test_failed_stop
 
     A target that can't be stopped is reported and doesn't keep the other steps from being undone;
-    the exit status and the record agree on whether anything is left (REQ-065, REQ-069, REQ-070,
-    REQ-071, REQ-072).
+    the exit status and the record agree on whether anything is left (REQ-066, REQ-070, REQ-071,
+    REQ-072, REQ-073).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -330,8 +352,8 @@ def test_failed_stop(sandbox: Sandbox, name: str) -> None:
 def test_every_step_fails(sandbox: Sandbox) -> None:
     """test_every_step_fails
 
-    With every step failing, each is still tried and reported, and nothing is forgotten (REQ-069,
-    REQ-070, REQ-072, REQ-107).
+    With every step failing, each is still tried and reported, and nothing is forgotten (REQ-070,
+    REQ-071, REQ-073, REQ-108).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -354,7 +376,7 @@ def test_every_step_fails(sandbox: Sandbox) -> None:
 def test_command_for_linger(sandbox: Sandbox) -> None:
     """test_command_for_linger
 
-    When linger can't be turned off, the owner is told the command that does it (REQ-064).
+    When linger can't be turned off, the owner is told the command that does it (REQ-065).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -368,7 +390,7 @@ def test_missing_powershell(sandbox: Sandbox) -> None:
     """test_missing_powershell
 
     When Windows PowerShell can't be started, the tasks stay recorded and the rest is undone
-    (REQ-069, REQ-072, REQ-107).
+    (REQ-070, REQ-073, REQ-108).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -390,7 +412,7 @@ def test_generated_target_cannot_be_deleted(sandbox: Sandbox) -> None:
     """test_generated_target_cannot_be_deleted
 
     A generated file that can't be deleted stays recorded, and the next uninstall deletes it
-    (REQ-067, REQ-069, REQ-070, REQ-072, REQ-107).
+    (REQ-068, REQ-070, REQ-071, REQ-073, REQ-108).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -413,8 +435,8 @@ def test_generated_target_cannot_be_deleted(sandbox: Sandbox) -> None:
 def test_generated_folder_in_use_stays(sandbox: Sandbox) -> None:
     """test_generated_folder_in_use_stays
 
-    The folder of generated targets stays while it holds a file of the owner's (REQ-067, REQ-068,
-    REQ-106).
+    The folder of generated targets stays while it holds a file of the owner's (REQ-068, REQ-069,
+    REQ-107).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -432,8 +454,8 @@ def test_generated_folder_in_use_stays(sandbox: Sandbox) -> None:
 def test_work_already_gone_counts_as_undone(sandbox: Sandbox, work: str) -> None:
     """test_work_already_gone_counts_as_undone
 
-    A step the owner already undid by hand isn't a failure, and the record goes (REQ-066, REQ-069,
-    REQ-071, REQ-106).
+    A step the owner already undid by hand isn't a failure, and the record goes (REQ-067, REQ-070,
+    REQ-072, REQ-107).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -450,7 +472,7 @@ def test_work_already_gone_counts_as_undone(sandbox: Sandbox, work: str) -> None
 def test_without_a_record(sandbox: Sandbox) -> None:
     """test_without_a_record
 
-    With nothing installed, uninstall says so, changes nothing and succeeds (REQ-073).
+    With nothing installed, uninstall says so, changes nothing and succeeds (REQ-074).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -468,14 +490,15 @@ def test_without_a_record(sandbox: Sandbox) -> None:
         *(b"", b"not a record", b"\xff\xfe\x00", None),
         *(b"null", b"{}", b"[]", b"7", b'{"targets": []}', b"[1]", b'[["link"]]'),
         *(b'[["link", 1]]', b'[["unknown", "x"]]', b'[["tasks", {}]]'),
-        b'[["tasks", {"folder": "x", "names": [1], "elevated": true, "created_folder": true}]]',
+        b'[["tasks", {"folder": "x", "names": [1], "source": "x", "elevated": true,'
+        b' "created_folder": true}]]',
     ],
 )
 def test_unreadable_record(sandbox: Sandbox, content: bytes | None) -> None:
     """test_unreadable_record
 
     With a record that is empty, garbage, cut off or of another shape, uninstall changes nothing
-    and fails (REQ-074).
+    and fails (REQ-075).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -494,7 +517,7 @@ def test_unreadable_record(sandbox: Sandbox, content: bytes | None) -> None:
 def test_only_its_own_targets(sandbox: Sandbox) -> None:
     """test_only_its_own_targets
 
-    Units the owner linked, such as a disabled trigger's target, stay linked (REQ-059, REQ-066).
+    Units the owner linked, such as a disabled trigger's target, stay linked (REQ-059, REQ-067).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -510,7 +533,7 @@ def test_only_its_own_targets(sandbox: Sandbox) -> None:
 def test_install_works_again_afterwards(sandbox: Sandbox) -> None:
     """test_install_works_again_afterwards
 
-    Uninstalling makes way for an install with another configuration (REQ-044, REQ-071).
+    Uninstalling makes way for an install with another configuration (REQ-044, REQ-072).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.

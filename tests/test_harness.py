@@ -221,8 +221,11 @@ def test_create_and_remove(bare_sandbox: Sandbox) -> None:
     assert list(bare_sandbox.tasks()) == ["A"]
     assert "already exists" in powershell(bare_sandbox, create).err
     remove = "".join(
-        f"Unregister-ScheduledTask -TaskPath '{FOLDER}' -TaskName '{name}'\n" for name in "AÜ"
+        f"$t = Get-ScheduledTask -TaskPath '{FOLDER}' -TaskName '{name}'; "
+        "if ($t.Source -eq 'example') { $t | Unregister-ScheduledTask }\n"
+        for name in "AÜ"
     )
+    assert powershell(bare_sandbox, remove.replace("example", "other")).out.split() == ["kept:A"]
     assert powershell(bare_sandbox, remove).status == 0
     assert bare_sandbox.state["folders"][FOLDER] == {}
     done = powershell(bare_sandbox, elevate(create))

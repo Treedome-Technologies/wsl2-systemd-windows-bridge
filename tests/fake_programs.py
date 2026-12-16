@@ -36,7 +36,10 @@ REGISTER = re.compile(
     r"Register-ScheduledTask -TaskPath '([^']*)' -TaskName '([^']*)' -Xml @'\r?\n(.*?)\r?\n'@",
     re.DOTALL,
 )
-UNREGISTER = re.compile(r"Unregister-ScheduledTask -TaskPath '([^']*)' -TaskName '([^']*)'")
+REMOVAL = re.compile(
+    r"Get-ScheduledTask -TaskPath '([^']*)' -TaskName '([^']*)'[^\n]*?"
+    r"\.Source -eq '([^']*)'[^\n]*?Unregister-ScheduledTask"
+)
 HOLD = "/usr/bin/sleep infinity 0"
 ENCODED_SCRIPT = re.compile(r"FromBase64String\('([A-Za-z0-9+/=]*)'\)")
 UNSUPPORTED = 64
@@ -144,7 +147,8 @@ def folder_asked(text: str) -> str:
 def answer_probe(state: State, script: Script) -> Reply:
     """answer_probe
 
-    Lists the tasks named in the probe that are already in its folder, in the probe's order.
+    Lists the tasks named in the probe that are already in its folder, in the probe's order, apart
+    from those that Windows hides from an unelevated user.
 
     Args:
         state (State): The simulated computer.
@@ -157,7 +161,8 @@ def answer_probe(state: State, script: Script) -> Reply:
     if tasks is None:
         return Reply(0, "no-folder\r\n")
     names = dict.fromkeys(re.findall(r"'([^']*)'", script.text))
-    return Reply(0, "".join(f"exists:{name}\r\n" for name in names if name in tasks))
+    seen = tasks.keys() - set(state["hidden"])
+    return Reply(0, "".join(f"exists:{name}\r\n" for name in names if name in seen))
 
 
 def needs_elevation(xml: str) -> bool:
@@ -210,7 +215,7 @@ def create_tasks(state: State, script: Script, limit: int | None) -> Reply:
 def remove_tasks(state: State, script: Script, limit: int | None) -> Reply:
     """remove_tasks
 
-    Removes the script's tasks, ignoring the ones already gone, and then the folder when the
+    Removes the script's tasks that have the source it asks for, and then the folder when the
     script asks for it and it holds nothing. Running holds go on, as on Windows.
 
     Args:
@@ -222,11 +227,15 @@ def remove_tasks(state: State, script: Script, limit: int | None) -> Reply:
         Reply: Success, or the error Windows would give.
     """
     folders = state["folders"]
-    tasks = UNREGISTER.findall(script.text)
-    if not tasks:
+    tasks = REMOVAL.findall(script.text)
+    if not tasks or len(tasks) != script.text.count("Unregister-ScheduledTask"):
         return unsupported("a task removal in another form")
-    for folder, name in tasks[:limit]:
+    kept = []
+    for folder, name, source in tasks[:limit]:
         xml = folders.get(folder, {}).get(name)
+        if xml is not None and f"<Source>{source}</Source>" not in xml:
+            kept.append(name)
+            continue
         if xml is not None and needs_elevation(xml) and not script.elevated:
             return Reply(1, "", "Access is denied.\n")
         folders.get(folder, {}).pop(name, None)
@@ -235,7 +244,7 @@ def remove_tasks(state: State, script: Script, limit: int | None) -> Reply:
         inside = [other for other in folders if other != folder and other.startswith(folder)]
         if not folders[folder] and not inside and folder != "\\":
             del folders[folder]
-    return Reply(0, "removed\r\n")
+    return Reply(0, "".join(f"kept:{name}\r\n" for name in kept))
 
 
 def run_powershell(state: State, script: Script, limit: int | None = None) -> Reply:

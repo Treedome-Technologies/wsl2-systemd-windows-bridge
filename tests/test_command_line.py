@@ -34,7 +34,7 @@ def test_no_action(sandbox: Sandbox) -> None:
     """test_no_action
 
     Without an action the tool prints its usage with both actions, does nothing and exits with 1
-    (REQ-102, REQ-103, REQ-104).
+    (REQ-103, REQ-104, REQ-105).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -57,7 +57,7 @@ def test_no_action(sandbox: Sandbox) -> None:
 def test_no_other_action(sandbox: Sandbox, arguments: list[str]) -> None:
     """test_no_other_action
 
-    Anything but exactly `install` or `uninstall` is refused and does nothing (REQ-102).
+    Anything but exactly `install` or `uninstall` is refused and does nothing (REQ-103).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -73,7 +73,7 @@ def test_no_other_action(sandbox: Sandbox, arguments: list[str]) -> None:
 def test_log_of_successful_commands(sandbox: Sandbox) -> None:
     """test_log_of_successful_commands
 
-    Each command that succeeds is logged on standard error, the PowerShell runs included (REQ-088).
+    Each command that succeeds is logged on standard error, the PowerShell runs included (REQ-089).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -93,7 +93,7 @@ def test_powershell_runs_are_described(sandbox: Sandbox) -> None:
     """test_powershell_runs_are_described
 
     The log says what a PowerShell run does and shows none of its script, whether it succeeds or
-    fails (REQ-090).
+    fails (REQ-091).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -113,7 +113,7 @@ def test_log_of_failed_command(sandbox: Sandbox, step: str) -> None:
     """test_log_of_failed_command
 
     A command that fails is logged with its exit status and error output, and not as having
-    succeeded (REQ-089).
+    succeeded (REQ-090).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -130,7 +130,7 @@ def test_log_of_failed_command(sandbox: Sandbox, step: str) -> None:
 def test_log_goes_to_standard_error(default_install: Installed) -> None:
     """test_log_goes_to_standard_error
 
-    Standard output carries none of the log (REQ-088).
+    Standard output carries none of the log (REQ-089).
 
     Args:
         default_install (Installed): The default install.

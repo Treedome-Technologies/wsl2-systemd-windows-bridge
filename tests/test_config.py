@@ -172,7 +172,7 @@ def test_task_folder(sandbox: Sandbox, folder: str) -> None:
     """test_task_folder
 
     Every task goes into the configured folder, the root folder included (REQ-030, REQ-052,
-    REQ-053, REQ-096).
+    REQ-053, REQ-097).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -339,7 +339,7 @@ def test_rule_name_format(sandbox: Sandbox, name: str) -> None:
     """test_rule_name_format
 
     A rule name holds lowercase letters, digits and `-`, starting with a letter or digit (REQ-036,
-    REQ-042, REQ-075).
+    REQ-042, REQ-076).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -455,7 +455,7 @@ def test_forbidden_characters(sandbox: Sandbox, setting: str, character: str) ->
     """test_forbidden_characters
 
     A character that could end a PowerShell string, a task argument or XML markup is refused, curly
-    quotes included because PowerShell reads them as plain ones (REQ-042, REQ-075).
+    quotes included because PowerShell reads them as plain ones (REQ-042, REQ-076).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -472,7 +472,7 @@ def test_control_characters(sandbox: Sandbox, setting: str, character: str) -> N
     """test_control_characters
 
     Every text setting refuses a control character, a line or paragraph separator and a character
-    XML can't hold (REQ-042, REQ-076).
+    XML can't hold (REQ-042, REQ-077).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -487,7 +487,7 @@ def test_control_characters(sandbox: Sandbox, setting: str, character: str) -> N
 def test_line_break_at_the_end(sandbox: Sandbox, setting: str) -> None:
     """test_line_break_at_the_end
 
-    A line break is refused also as the last character (REQ-076).
+    A line break is refused also as the last character (REQ-077).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -507,7 +507,7 @@ def test_current_distro_is_checked(sandbox: Sandbox, name: str | None) -> None:
     """test_current_distro_is_checked
 
     A name that is missing, holds a forbidden character or could pass for an option stops install
-    before it changes anything (REQ-046, REQ-075).
+    before it changes anything (REQ-046, REQ-076).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.

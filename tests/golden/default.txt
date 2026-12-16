@@ -33,29 +33,32 @@ exit 0
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $script = Join-Path $env:TEMP 'wsl2-systemd-windows-bridge-install.ps1'
-$errors = Join-Path $env:TEMP 'wsl2-systemd-windows-bridge-install.log'
+$output = Join-Path $env:TEMP 'wsl2-systemd-windows-bridge-install.log'
 $text = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('...'))
 try {
 [IO.File]::WriteAllText($script, $text, [Text.UTF8Encoding]::new($true))
 $options = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $script + '"'
 $run = Start-Process powershell.exe $options -Verb RunAs -Wait -PassThru -WindowStyle Hidden
 } finally { Remove-Item -LiteralPath $script -ErrorAction SilentlyContinue }
-if ($run.ExitCode) {
-if (Test-Path -LiteralPath $errors) {
-Get-Content -LiteralPath $errors -Encoding UTF8
-Remove-Item -LiteralPath $errors
-} else { "the elevated PowerShell exited with $($run.ExitCode) and gave no reason" }
-exit 1
+if (Test-Path -LiteralPath $output) {
+Get-Content -LiteralPath $output -Encoding UTF8
+Remove-Item -LiteralPath $output
+} elseif ($run.ExitCode) {
+"the elevated PowerShell exited with $($run.ExitCode) and gave no reason"
 }
+if ($run.ExitCode) { exit 1 }
 exit 0
 
 ######## create, elevated
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+$output = Join-Path $PSScriptRoot 'wsl2-systemd-windows-bridge-install.log'
 try {
+$report = & {
 Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Startup' -Xml @'
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
 <RegistrationInfo>
+<Source>wsl2-systemd-windows-bridge <install ID></Source>
 <Description>Starts windows-startup.target in WSL (wsl2-systemd-windows-bridge)</Description>
 </RegistrationInfo>
 <Triggers>
@@ -89,6 +92,7 @@ Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On S
 Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Logon' -Xml @'
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
 <RegistrationInfo>
+<Source>wsl2-systemd-windows-bridge <install ID></Source>
 <Description>Starts windows-logon.target in WSL (wsl2-systemd-windows-bridge)</Description>
 </RegistrationInfo>
 <Triggers>
@@ -124,6 +128,7 @@ Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On L
 Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Lock' -Xml @'
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
 <RegistrationInfo>
+<Source>wsl2-systemd-windows-bridge <install ID></Source>
 <Description>Starts windows-lock.target in WSL (wsl2-systemd-windows-bridge)</Description>
 </RegistrationInfo>
 <Triggers>
@@ -160,6 +165,7 @@ Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On L
 Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Unlock' -Xml @'
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
 <RegistrationInfo>
+<Source>wsl2-systemd-windows-bridge <install ID></Source>
 <Description>Starts windows-unlock.target in WSL (wsl2-systemd-windows-bridge)</Description>
 </RegistrationInfo>
 <Triggers>
@@ -196,6 +202,7 @@ Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On U
 Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Local Connect' -Xml @'
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
 <RegistrationInfo>
+<Source>wsl2-systemd-windows-bridge <install ID></Source>
 <Description>Starts windows-connect-local.target in WSL (wsl2-systemd-windows-bridge)</Description>
 </RegistrationInfo>
 <Triggers>
@@ -232,6 +239,7 @@ Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On L
 Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Local Disconnect' -Xml @'
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
 <RegistrationInfo>
+<Source>wsl2-systemd-windows-bridge <install ID></Source>
 <Description>Starts windows-disconnect-local.target in WSL (wsl2-systemd-windows-bridge)</Description>
 </RegistrationInfo>
 <Triggers>
@@ -268,6 +276,7 @@ Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On L
 Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Remote Connect' -Xml @'
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
 <RegistrationInfo>
+<Source>wsl2-systemd-windows-bridge <install ID></Source>
 <Description>Starts windows-connect-remote.target in WSL (wsl2-systemd-windows-bridge)</Description>
 </RegistrationInfo>
 <Triggers>
@@ -304,6 +313,7 @@ Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On R
 Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Remote Disconnect' -Xml @'
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
 <RegistrationInfo>
+<Source>wsl2-systemd-windows-bridge <install ID></Source>
 <Description>Starts windows-disconnect-remote.target in WSL (wsl2-systemd-windows-bridge)</Description>
 </RegistrationInfo>
 <Triggers>
@@ -340,6 +350,7 @@ Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On R
 Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Idle' -Xml @'
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
 <RegistrationInfo>
+<Source>wsl2-systemd-windows-bridge <install ID></Source>
 <Description>Starts windows-idle.target in WSL (wsl2-systemd-windows-bridge)</Description>
 </RegistrationInfo>
 <Triggers>
@@ -373,6 +384,7 @@ Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On I
 Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Resume' -Xml @'
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
 <RegistrationInfo>
+<Source>wsl2-systemd-windows-bridge <install ID></Source>
 <Description>Starts windows-resume.target in WSL (wsl2-systemd-windows-bridge)</Description>
 </RegistrationInfo>
 <Triggers>
@@ -408,6 +420,7 @@ Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On R
 Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Event example' -Xml @'
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
 <RegistrationInfo>
+<Source>wsl2-systemd-windows-bridge <install ID></Source>
 <Description>Starts windows-event-example.target in WSL (wsl2-systemd-windows-bridge)</Description>
 </RegistrationInfo>
 <Triggers>
@@ -443,6 +456,7 @@ Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On E
 Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Start WSL2' -Xml @'
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
 <RegistrationInfo>
+<Source>wsl2-systemd-windows-bridge <install ID></Source>
 <Description>Starts WSL and keeps it running while you are signed in (wsl2-systemd-windows-bridge)</Description>
 </RegistrationInfo>
 <Principals>
@@ -473,6 +487,7 @@ Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Star
 Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Start WSL2 At Startup' -Xml @'
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
 <RegistrationInfo>
+<Source>wsl2-systemd-windows-bridge <install ID></Source>
 <Description>Starts WSL at boot and keeps it running (wsl2-systemd-windows-bridge)</Description>
 </RegistrationInfo>
 <Triggers>
@@ -506,6 +521,7 @@ Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Star
 Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Restart WSL2 After Sign-out' -Xml @'
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
 <RegistrationInfo>
+<Source>wsl2-systemd-windows-bridge <install ID></Source>
 <Description>Restarts the distro when you sign out and keeps it running (wsl2-systemd-windows-bridge)</Description>
 </RegistrationInfo>
 <Triggers>
@@ -545,6 +561,7 @@ Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Rest
 Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Update WSL2' -Xml @'
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
 <RegistrationInfo>
+<Source>wsl2-systemd-windows-bridge <install ID></Source>
 <Description>Updates WSL, then starts the task Start WSL2 (wsl2-systemd-windows-bridge)</Description>
 </RegistrationInfo>
 <Triggers>
@@ -584,8 +601,10 @@ Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Upda
 </Actions>
 </Task>
 '@ | Out-Null
+}
+$report | Set-Content -LiteralPath $output -Encoding UTF8
 } catch {
-"$_" | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'wsl2-systemd-windows-bridge-install.log') -Encoding UTF8
+"$_" | Set-Content -LiteralPath $output -Encoding UTF8
 exit 1
 }
 exit 0
@@ -594,48 +613,52 @@ exit 0
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $script = Join-Path $env:TEMP 'wsl2-systemd-windows-bridge-install.ps1'
-$errors = Join-Path $env:TEMP 'wsl2-systemd-windows-bridge-install.log'
+$output = Join-Path $env:TEMP 'wsl2-systemd-windows-bridge-install.log'
 $text = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('...'))
 try {
 [IO.File]::WriteAllText($script, $text, [Text.UTF8Encoding]::new($true))
 $options = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $script + '"'
 $run = Start-Process powershell.exe $options -Verb RunAs -Wait -PassThru -WindowStyle Hidden
 } finally { Remove-Item -LiteralPath $script -ErrorAction SilentlyContinue }
-if ($run.ExitCode) {
-if (Test-Path -LiteralPath $errors) {
-Get-Content -LiteralPath $errors -Encoding UTF8
-Remove-Item -LiteralPath $errors
-} else { "the elevated PowerShell exited with $($run.ExitCode) and gave no reason" }
-exit 1
+if (Test-Path -LiteralPath $output) {
+Get-Content -LiteralPath $output -Encoding UTF8
+Remove-Item -LiteralPath $output
+} elseif ($run.ExitCode) {
+"the elevated PowerShell exited with $($run.ExitCode) and gave no reason"
 }
+if ($run.ExitCode) { exit 1 }
 exit 0
 
 ######## remove, elevated
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+$output = Join-Path $PSScriptRoot 'wsl2-systemd-windows-bridge-install.log'
 try {
-try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Update WSL2' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
-try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Restart WSL2 After Sign-out' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
-try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Start WSL2 At Startup' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
-try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Start WSL2' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
-try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Event example' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
-try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Resume' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
-try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Idle' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
-try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Remote Disconnect' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
-try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Remote Connect' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
-try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Local Disconnect' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
-try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Local Connect' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
-try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Unlock' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
-try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Lock' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
-try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Logon' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
-try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Startup' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+$report = & {
+try { $task = Get-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Update WSL2'; if ($task.Source -eq 'wsl2-systemd-windows-bridge <install ID>') { $task | Unregister-ScheduledTask -Confirm:$false } else { 'kept:Update WSL2' } } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { $task = Get-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Restart WSL2 After Sign-out'; if ($task.Source -eq 'wsl2-systemd-windows-bridge <install ID>') { $task | Unregister-ScheduledTask -Confirm:$false } else { 'kept:Restart WSL2 After Sign-out' } } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { $task = Get-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Start WSL2 At Startup'; if ($task.Source -eq 'wsl2-systemd-windows-bridge <install ID>') { $task | Unregister-ScheduledTask -Confirm:$false } else { 'kept:Start WSL2 At Startup' } } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { $task = Get-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Start WSL2'; if ($task.Source -eq 'wsl2-systemd-windows-bridge <install ID>') { $task | Unregister-ScheduledTask -Confirm:$false } else { 'kept:Start WSL2' } } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { $task = Get-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Event example'; if ($task.Source -eq 'wsl2-systemd-windows-bridge <install ID>') { $task | Unregister-ScheduledTask -Confirm:$false } else { 'kept:On Event example' } } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { $task = Get-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Resume'; if ($task.Source -eq 'wsl2-systemd-windows-bridge <install ID>') { $task | Unregister-ScheduledTask -Confirm:$false } else { 'kept:On Resume' } } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { $task = Get-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Idle'; if ($task.Source -eq 'wsl2-systemd-windows-bridge <install ID>') { $task | Unregister-ScheduledTask -Confirm:$false } else { 'kept:On Idle' } } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { $task = Get-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Remote Disconnect'; if ($task.Source -eq 'wsl2-systemd-windows-bridge <install ID>') { $task | Unregister-ScheduledTask -Confirm:$false } else { 'kept:On Remote Disconnect' } } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { $task = Get-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Remote Connect'; if ($task.Source -eq 'wsl2-systemd-windows-bridge <install ID>') { $task | Unregister-ScheduledTask -Confirm:$false } else { 'kept:On Remote Connect' } } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { $task = Get-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Local Disconnect'; if ($task.Source -eq 'wsl2-systemd-windows-bridge <install ID>') { $task | Unregister-ScheduledTask -Confirm:$false } else { 'kept:On Local Disconnect' } } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { $task = Get-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Local Connect'; if ($task.Source -eq 'wsl2-systemd-windows-bridge <install ID>') { $task | Unregister-ScheduledTask -Confirm:$false } else { 'kept:On Local Connect' } } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { $task = Get-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Unlock'; if ($task.Source -eq 'wsl2-systemd-windows-bridge <install ID>') { $task | Unregister-ScheduledTask -Confirm:$false } else { 'kept:On Unlock' } } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { $task = Get-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Lock'; if ($task.Source -eq 'wsl2-systemd-windows-bridge <install ID>') { $task | Unregister-ScheduledTask -Confirm:$false } else { 'kept:On Lock' } } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { $task = Get-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Logon'; if ($task.Source -eq 'wsl2-systemd-windows-bridge <install ID>') { $task | Unregister-ScheduledTask -Confirm:$false } else { 'kept:On Logon' } } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { $task = Get-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Startup'; if ($task.Source -eq 'wsl2-systemd-windows-bridge <install ID>') { $task | Unregister-ScheduledTask -Confirm:$false } else { 'kept:On Startup' } } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
 $service = New-Object -ComObject Schedule.Service
 $service.Connect()
 $root = $service.GetFolder('\')
 $folder = $root.GetFolders(0) | Where-Object { $_.Name -eq 'wsl2-systemd-windows-bridge' }
 if ($folder -and $folder.GetTasks(1).Count -eq 0 -and $folder.GetFolders(0).Count -eq 0) { $root.DeleteFolder('wsl2-systemd-windows-bridge', 0) }
+}
+$report | Set-Content -LiteralPath $output -Encoding UTF8
 } catch {
-"$_" | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'wsl2-systemd-windows-bridge-install.log') -Encoding UTF8
+"$_" | Set-Content -LiteralPath $output -Encoding UTF8
 exit 1
 }
 exit 0

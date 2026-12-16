@@ -22,6 +22,7 @@ $ProgressPreference = 'SilentlyContinue'
 Register-ScheduledTask -TaskPath '\' -TaskName 'On Lock' -Xml @'
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
 <RegistrationInfo>
+<Source>wsl2-systemd-windows-bridge <install ID></Source>
 <Description>Starts windows-lock.target in WSL (wsl2-systemd-windows-bridge)</Description>
 </RegistrationInfo>
 <Triggers>
@@ -58,6 +59,7 @@ Register-ScheduledTask -TaskPath '\' -TaskName 'On Lock' -Xml @'
 Register-ScheduledTask -TaskPath '\' -TaskName 'Start WSL2' -Xml @'
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
 <RegistrationInfo>
+<Source>wsl2-systemd-windows-bridge <install ID></Source>
 <Description>Starts WSL and keeps it running while you are signed in (wsl2-systemd-windows-bridge)</Description>
 </RegistrationInfo>
 <Triggers>
@@ -98,6 +100,6 @@ exit 0
 ######## remove
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-try { Unregister-ScheduledTask -TaskPath '\' -TaskName 'Start WSL2' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
-try { Unregister-ScheduledTask -TaskPath '\' -TaskName 'On Lock' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { $task = Get-ScheduledTask -TaskPath '\' -TaskName 'Start WSL2'; if ($task.Source -eq 'wsl2-systemd-windows-bridge <install ID>') { $task | Unregister-ScheduledTask -Confirm:$false } else { 'kept:Start WSL2' } } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { $task = Get-ScheduledTask -TaskPath '\' -TaskName 'On Lock'; if ($task.Source -eq 'wsl2-systemd-windows-bridge <install ID>') { $task | Unregister-ScheduledTask -Confirm:$false } else { 'kept:On Lock' } } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
 exit 0

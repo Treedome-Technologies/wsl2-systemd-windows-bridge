@@ -134,7 +134,7 @@ def test_one_generated_target_per_rule(rules_install: Installed) -> None:
 def test_shipped_targets_pass_verification(tmp_path: Path) -> None:
     """test_shipped_targets_pass_verification
 
-    systemd accepts every shipped target (REQ-101).
+    systemd accepts every shipped target (REQ-102).
 
     Args:
         tmp_path (Path): The test's temporary folder.
@@ -147,7 +147,7 @@ def test_shipped_targets_pass_verification(tmp_path: Path) -> None:
 def test_generated_targets_pass_verification(rules_install: Installed, tmp_path: Path) -> None:
     """test_generated_targets_pass_verification
 
-    systemd accepts every generated target (REQ-101).
+    systemd accepts every generated target (REQ-102).
 
     Args:
         rules_install (Installed): An install with event rules.

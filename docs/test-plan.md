@@ -168,96 +168,98 @@ Tests are named `<file>::<test>` in `tests/`. A requirement with automated and m
 | REQ-060 | Restart, sign in and note `pgrep -fa 'sleep infinity 0'`. Run uninstall from a terminal: the same command then shows nothing. Sign out and in: `ls` on the mount of a Windows drive lists its files. | Manual |
 | REQ-061 | `test_uninstall.py::test_reverses_everything`, `test_install.py::test_install_killed_between_two_tasks` | Integration |
 | REQ-061 | Run uninstall after a default install. Task Scheduler shows neither the tasks nor the folder. | Manual |
-| REQ-062 | `test_uninstall.py::test_existing_task_folder_stays`, `test_uninstall.py::test_created_folder_in_use_stays`, `test_uninstall.py::test_root_folder_is_never_removed` | Integration |
-| REQ-062 | After install, add a task of your own to the task folder and run uninstall. Only your task and the folder are left, and the exit status is 0. Repeat with an empty folder inside the task folder instead. | Manual |
-| REQ-063 | `test_uninstall.py::test_reverses_everything`, `test_uninstall.py::test_linger_that_was_on_stays` | Integration |
-| REQ-064 | `test_uninstall.py::test_command_for_linger` | Integration |
-| REQ-065 | `test_uninstall.py::test_order`, `test_uninstall.py::test_failed_stop` | Integration |
-| REQ-066 | `test_uninstall.py::test_reverses_everything`, `test_uninstall.py::test_order`, `test_uninstall.py::test_work_already_gone_counts_as_undone`, `test_uninstall.py::test_only_its_own_targets` | Integration |
-| REQ-066 | Run uninstall. `systemctl --user list-unit-files 'windows-*'` lists nothing. | Manual |
-| REQ-067 | `test_uninstall.py::test_reverses_everything`, `test_uninstall.py::test_generated_target_cannot_be_deleted` | Integration |
-| REQ-068 | `test_uninstall.py::test_reverses_everything`, `test_uninstall.py::test_generated_folder_in_use_stays` | Integration |
-| REQ-069 | `test_uninstall.py::test_failed_step_is_kept_and_the_rest_undone`, `test_uninstall.py::test_every_step_fails`, `test_uninstall.py::test_failed_stop`, `test_uninstall.py::test_missing_powershell` | Integration |
-| REQ-070 | `test_uninstall.py::test_failed_step_is_kept_and_the_rest_undone`, `test_uninstall.py::test_every_step_fails`, `test_powershell.py::test_elevated_error_is_reported` | Integration |
-| REQ-071 | `test_uninstall.py::test_work_already_gone_counts_as_undone`, `test_uninstall.py::test_created_folder_in_use_stays`, `test_uninstall.py::test_install_works_again_afterwards` | Integration |
-| REQ-071 | Delete "On Lock" in Task Scheduler and run uninstall: it exits with 0 and leaves no record. Repeat after deleting every task and the folder. | Manual |
-| REQ-072 | `test_uninstall.py::test_failed_step_is_kept_and_the_rest_undone`, `test_uninstall.py::test_every_step_fails`, `test_install.py::test_failed_undo_can_be_finished_later` | Integration |
-| REQ-073 | `test_uninstall.py::test_without_a_record` | Integration |
-| REQ-074 | `test_uninstall.py::test_unreadable_record` | Integration |
+| REQ-062 | `test_install.py::test_hidden_task_survives_the_undo`, `test_uninstall.py::test_task_of_another_install_stays` | Integration |
+| REQ-062 | After install, delete "On Lock" in Task Scheduler and create a task of your own with that name in the same folder. Run uninstall: it warns about that task, exits with 0, and only that task and the folder are left. | Manual |
+| REQ-063 | `test_uninstall.py::test_existing_task_folder_stays`, `test_uninstall.py::test_created_folder_in_use_stays`, `test_uninstall.py::test_root_folder_is_never_removed` | Integration |
+| REQ-063 | After install, add a task of your own to the task folder and run uninstall. Only your task and the folder are left, and the exit status is 0. Repeat with an empty folder inside the task folder instead. | Manual |
+| REQ-064 | `test_uninstall.py::test_reverses_everything`, `test_uninstall.py::test_linger_that_was_on_stays` | Integration |
+| REQ-065 | `test_uninstall.py::test_command_for_linger` | Integration |
+| REQ-066 | `test_uninstall.py::test_order`, `test_uninstall.py::test_failed_stop` | Integration |
+| REQ-067 | `test_uninstall.py::test_reverses_everything`, `test_uninstall.py::test_order`, `test_uninstall.py::test_work_already_gone_counts_as_undone`, `test_uninstall.py::test_only_its_own_targets` | Integration |
+| REQ-067 | Run uninstall. `systemctl --user list-unit-files 'windows-*'` lists nothing. | Manual |
+| REQ-068 | `test_uninstall.py::test_reverses_everything`, `test_uninstall.py::test_generated_target_cannot_be_deleted` | Integration |
+| REQ-069 | `test_uninstall.py::test_reverses_everything`, `test_uninstall.py::test_generated_folder_in_use_stays` | Integration |
+| REQ-070 | `test_uninstall.py::test_failed_step_is_kept_and_the_rest_undone`, `test_uninstall.py::test_every_step_fails`, `test_uninstall.py::test_failed_stop`, `test_uninstall.py::test_missing_powershell` | Integration |
+| REQ-071 | `test_uninstall.py::test_failed_step_is_kept_and_the_rest_undone`, `test_uninstall.py::test_every_step_fails`, `test_powershell.py::test_elevated_error_is_reported` | Integration |
+| REQ-072 | `test_uninstall.py::test_work_already_gone_counts_as_undone`, `test_uninstall.py::test_created_folder_in_use_stays`, `test_uninstall.py::test_install_works_again_afterwards` | Integration |
+| REQ-072 | Delete "On Lock" in Task Scheduler and run uninstall: it exits with 0 and leaves no record. Repeat after deleting every task and the folder. | Manual |
+| REQ-073 | `test_uninstall.py::test_failed_step_is_kept_and_the_rest_undone`, `test_uninstall.py::test_every_step_fails`, `test_install.py::test_failed_undo_can_be_finished_later` | Integration |
+| REQ-074 | `test_uninstall.py::test_without_a_record` | Integration |
+| REQ-075 | `test_uninstall.py::test_unreadable_record` | Integration |
 
 ### 3.1 Security
 
 | Requirement | Test | Kind |
 |---|---|---|
-| REQ-075 | `test_config.py::test_forbidden_characters`, `test_config.py::test_rule_name_format`, `test_config.py::test_current_distro_is_checked` | Integration |
-| REQ-075 | `test_properties.py::test_forbidden_character_is_refused`, `test_properties.py::test_valid_values_arrive_unchanged` | Property |
-| REQ-076 | `test_config.py::test_control_characters`, `test_config.py::test_line_break_at_the_end` | Integration |
-| REQ-076 | `test_properties.py::test_control_character_is_refused` | Property |
-| REQ-077 | `test_tasks.py::test_rule_subscription`, `test_tasks.py::test_user_name_is_escaped` | Integration |
-| REQ-077 | `test_properties.py::test_valid_values_arrive_unchanged` | Property |
-| REQ-078 | `test_powershell.py::test_elevation` | Integration |
-| REQ-079 | `test_powershell.py::test_elevation`, `test_powershell.py::test_failed_install_asks_at_most_once_each` | Integration |
-| REQ-079 | Run install, then uninstall. Each shows exactly one UAC prompt and exits with 0. | Manual |
-| REQ-080 | `test_tasks.py::test_run_levels` | Integration |
+| REQ-076 | `test_config.py::test_forbidden_characters`, `test_config.py::test_rule_name_format`, `test_config.py::test_current_distro_is_checked` | Integration |
+| REQ-076 | `test_properties.py::test_forbidden_character_is_refused`, `test_properties.py::test_valid_values_arrive_unchanged` | Property |
+| REQ-077 | `test_config.py::test_control_characters`, `test_config.py::test_line_break_at_the_end` | Integration |
+| REQ-077 | `test_properties.py::test_control_character_is_refused` | Property |
+| REQ-078 | `test_tasks.py::test_rule_subscription`, `test_tasks.py::test_user_name_is_escaped` | Integration |
+| REQ-078 | `test_properties.py::test_valid_values_arrive_unchanged` | Property |
+| REQ-079 | `test_powershell.py::test_elevation` | Integration |
+| REQ-080 | `test_powershell.py::test_elevation`, `test_powershell.py::test_failed_install_asks_at_most_once_each` | Integration |
+| REQ-080 | Run install, then uninstall. Each shows exactly one UAC prompt and exits with 0. | Manual |
 | REQ-081 | `test_tasks.py::test_run_levels` | Integration |
-| REQ-082 | `test_tasks.py::test_no_credentials`, `test_tasks.py::test_logon_types` | Integration |
-| REQ-083 | `test_powershell.py::test_elevated_run_cleans_up` | Integration |
-| REQ-083 | After an install, after an uninstall and after an install whose UAC prompt was declined, `%TEMP%` holds no file named `wsl2-systemd-windows-bridge-install.*`. | Manual |
-| REQ-084 | `test_repository.py::test_nothing_personal` | Unit |
-| REQ-084 | `test_tasks.py::test_tasks_name_windows_programs_bare` | Integration |
+| REQ-082 | `test_tasks.py::test_run_levels` | Integration |
+| REQ-083 | `test_tasks.py::test_no_credentials`, `test_tasks.py::test_logon_types` | Integration |
+| REQ-084 | `test_powershell.py::test_elevated_run_cleans_up` | Integration |
+| REQ-084 | After an install, after an uninstall and after an install whose UAC prompt was declined, `%TEMP%` holds no file named `wsl2-systemd-windows-bridge-install.*`. | Manual |
+| REQ-085 | `test_repository.py::test_nothing_personal` | Unit |
+| REQ-085 | `test_tasks.py::test_tasks_name_windows_programs_bare` | Integration |
 
 ### 3.2 Privacy
 
 | Requirement | Test | Kind |
 |---|---|---|
-| REQ-085 | `test_repository.py::test_no_network_modules` | Unit |
-| REQ-085 | `test_tasks.py::test_tasks_name_windows_programs_bare`, `test_tasks.py::test_tasks_do_not_wait_for_the_network` | Integration |
-| REQ-086 | `test_install.py::test_user_stays_out_of_local_files` | Integration |
-| REQ-087 | `test_repository.py::test_local_files_are_ignored` | Unit |
+| REQ-086 | `test_repository.py::test_no_network_modules` | Unit |
+| REQ-086 | `test_tasks.py::test_tasks_name_windows_programs_bare`, `test_tasks.py::test_tasks_do_not_wait_for_the_network` | Integration |
+| REQ-087 | `test_install.py::test_user_stays_out_of_local_files` | Integration |
+| REQ-088 | `test_repository.py::test_local_files_are_ignored` | Unit |
 
 ### 3.3 Logging
 
 | Requirement | Test | Kind |
 |---|---|---|
-| REQ-088 | `test_command_line.py::test_log_of_successful_commands`, `test_command_line.py::test_log_goes_to_standard_error` | Integration |
-| REQ-089 | `test_command_line.py::test_log_of_failed_command`, `test_install.py::test_failed_step_is_undone`, `test_uninstall.py::test_failed_step_is_kept_and_the_rest_undone`, `test_powershell.py::test_elevated_error_is_reported` | Integration |
-| REQ-090 | `test_command_line.py::test_powershell_runs_are_described` | Integration |
-| REQ-091 | Lock and unlock twice. `journalctl --user` shows "Reached target" and then "Stopped target" for the lock target twice, and the same for the unlock target. | Manual |
+| REQ-089 | `test_command_line.py::test_log_of_successful_commands`, `test_command_line.py::test_log_goes_to_standard_error` | Integration |
+| REQ-090 | `test_command_line.py::test_log_of_failed_command`, `test_install.py::test_failed_step_is_undone`, `test_uninstall.py::test_failed_step_is_kept_and_the_rest_undone`, `test_powershell.py::test_elevated_error_is_reported` | Integration |
+| REQ-091 | `test_command_line.py::test_powershell_runs_are_described` | Integration |
+| REQ-092 | Lock and unlock twice. `journalctl --user` shows "Reached target" and then "Stopped target" for the lock target twice, and the same for the unlock target. | Manual |
 
 ### 3.4 Reliability
 
 | Requirement | Test | Kind |
 |---|---|---|
-| REQ-092 | `test_powershell.py::test_scripts_stop_at_the_first_error` | Integration |
-| REQ-093 | `test_powershell.py::test_scripts_stop_at_the_first_error`, `test_powershell.py::test_exit_status_decides` | Integration |
-| REQ-094 | `test_powershell.py::test_elevated_error_is_reported` | Integration |
-| REQ-094 | Run install and decline the UAC prompt. The log says that the operation was canceled by the user. | Manual |
-| REQ-095 | `test_powershell.py::test_long_scripts` | Integration |
-| REQ-095 | Install with 100 event rules, then uninstall. Both exit with 0, and in between Task Scheduler shows 100 rule tasks. | Manual |
-| REQ-096 | `test_powershell.py::test_non_ascii_text`, `test_powershell.py::test_elevated_error_is_reported`, `test_tasks.py::test_rule_subscription`, `test_tasks.py::test_user_name_is_escaped`, `test_config.py::test_task_folder`, `test_install.py::test_tool_folder_with_unusual_name` | Integration |
-| REQ-096 | `test_properties.py::test_valid_values_arrive_unchanged` | Property |
-| REQ-096 | Install with `folder = '\Größe 日本\'`. Task Scheduler shows the folder under that name, and uninstall removes it. | Manual |
-| REQ-097 | `test_install.py::test_interrupted_install_can_be_undone`, `test_install.py::test_install_killed_between_two_tasks` | Integration |
+| REQ-093 | `test_powershell.py::test_scripts_stop_at_the_first_error` | Integration |
+| REQ-094 | `test_powershell.py::test_scripts_stop_at_the_first_error`, `test_powershell.py::test_exit_status_decides` | Integration |
+| REQ-095 | `test_powershell.py::test_elevated_error_is_reported` | Integration |
+| REQ-095 | Run install and decline the UAC prompt. The log says that the operation was canceled by the user. | Manual |
+| REQ-096 | `test_powershell.py::test_long_scripts` | Integration |
+| REQ-096 | Install with 100 event rules, then uninstall. Both exit with 0, and in between Task Scheduler shows 100 rule tasks. | Manual |
+| REQ-097 | `test_powershell.py::test_non_ascii_text`, `test_powershell.py::test_elevated_error_is_reported`, `test_tasks.py::test_rule_subscription`, `test_tasks.py::test_user_name_is_escaped`, `test_config.py::test_task_folder`, `test_install.py::test_tool_folder_with_unusual_name` | Integration |
+| REQ-097 | `test_properties.py::test_valid_values_arrive_unchanged` | Property |
+| REQ-097 | Install with `folder = '\Größe 日本\'`. Task Scheduler shows the folder under that name, and uninstall removes it. | Manual |
+| REQ-098 | `test_install.py::test_interrupted_install_can_be_undone`, `test_install.py::test_install_killed_between_two_tasks` | Integration |
 
 ### 3.6 Compatibility
 
 | Requirement | Test | Kind |
 |---|---|---|
-| REQ-098 | Run install and uninstall on WSL2 with `systemd=true` in `/etc/wsl.conf` and Windows interop on. Both exit with 0. | Manual |
-| REQ-098 | `test_install.py::test_missing_powershell` (interop off) | Integration |
-| REQ-099 | `test_repository.py::test_standard_library_only` | Unit |
-| REQ-100 | `test_powershell.py::test_powershell_is_found_through_wslpath` | Integration |
-| REQ-101 | `test_targets.py::test_shipped_targets_pass_verification` | Unit |
-| REQ-101 | `test_targets.py::test_generated_targets_pass_verification` | Integration |
+| REQ-099 | Run install and uninstall on WSL2 with `systemd=true` in `/etc/wsl.conf` and Windows interop on. Both exit with 0. | Manual |
+| REQ-099 | `test_install.py::test_missing_powershell` (interop off) | Integration |
+| REQ-100 | `test_repository.py::test_standard_library_only` | Unit |
+| REQ-101 | `test_powershell.py::test_powershell_is_found_through_wslpath` | Integration |
+| REQ-102 | `test_targets.py::test_shipped_targets_pass_verification` | Unit |
+| REQ-102 | `test_targets.py::test_generated_targets_pass_verification` | Integration |
 
 ### 3.7 Operations
 
 | Requirement | Test | Kind |
 |---|---|---|
-| REQ-102 | `test_command_line.py::test_no_action`, `test_command_line.py::test_no_other_action` | Integration |
-| REQ-103 | `test_command_line.py::test_no_action` | Integration |
+| REQ-103 | `test_command_line.py::test_no_action`, `test_command_line.py::test_no_other_action` | Integration |
 | REQ-104 | `test_command_line.py::test_no_action` | Integration |
-| REQ-105 | `test_install.py::test_success`, `test_install.py::test_nothing_enabled` | Integration |
-| REQ-106 | `test_uninstall.py::test_reverses_everything`, `test_uninstall.py::test_work_already_gone_counts_as_undone`, `test_uninstall.py::test_created_folder_in_use_stays` | Integration |
-| REQ-107 | `test_uninstall.py::test_failed_step_is_kept_and_the_rest_undone`, `test_uninstall.py::test_every_step_fails`, `test_uninstall.py::test_missing_powershell` | Integration |
-| REQ-108 | `test_repository.py::test_readme_says_the_tool_folder_must_stay` | Unit |
+| REQ-105 | `test_command_line.py::test_no_action` | Integration |
+| REQ-106 | `test_install.py::test_success`, `test_install.py::test_nothing_enabled` | Integration |
+| REQ-107 | `test_uninstall.py::test_reverses_everything`, `test_uninstall.py::test_work_already_gone_counts_as_undone`, `test_uninstall.py::test_created_folder_in_use_stays` | Integration |
+| REQ-108 | `test_uninstall.py::test_failed_step_is_kept_and_the_rest_undone`, `test_uninstall.py::test_every_step_fails`, `test_uninstall.py::test_missing_powershell` | Integration |
+| REQ-109 | `test_repository.py::test_readme_says_the_tool_folder_must_stay` | Unit |
