@@ -1,5 +1,30 @@
-__pycache__/
+# The owner's configuration and install state
 config.toml
 install-state.json
 install-state.json.tmp
 generated/
+
+# AI-vendor-specific files: AGENTS.md is the only AI guidance file.
+CLAUDE.md
+.claude/
+GEMINI.md
+.gemini/
+.cursor/
+.cursorrules
+.aider*
+.windsurfrules
+.clinerules
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+build/
+dist/
+*.egg-info/
+.coverage
+.coverage.*
+htmlcov/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/

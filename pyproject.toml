@@ -1,0 +1,43 @@
+[project]
+name = "wsl2-systemd-windows-bridge"
+version = "0.1.0"
+description = "Runs systemd units in WSL2 on Windows events and keeps WSL running."
+requires-python = ">=3.11"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-include = ["setup-bridge"]
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes, isort, bugbear, pyupgrade, bandit security rules,
+# comprehensions, simplify, ruff-specific.
+select = ["E", "W", "F", "I", "B", "UP", "S", "C4", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest uses plain assert. The tests parse XML the tool built and run fixed
+# programs, and curly quotes are among the characters they check.
+"tests/**" = ["S101", "S314", "S603", "RUF001"]
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+files = ["setup-bridge", "src", "tests"]
+mypy_path = "src:tests"
+
+[tool.pytest.ini_options]
+pythonpath = ["tests"]
+testpaths = ["tests"]
+addopts = "--strict-markers"
+
+[tool.coverage.run]
+# The tests run the tool in subprocesses, from copies of its folder. A pattern
+# rather than `source`, since the copies aren't in the repository.
+branch = true
+parallel = true
+patch = ["subprocess"]
+include = ["*/src/*"]
+
+[tool.coverage.paths]
+# Maps the copies back to the code here.
+source = ["src", "*/tool/src", "*/my tööl folder/src"]

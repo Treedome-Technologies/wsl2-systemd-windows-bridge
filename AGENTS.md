@@ -25,13 +25,13 @@ For anyone, person or AI, who changes this repository.
 ## Checks
 ```bash
 ruff format --check . && ruff check .
-mypy --strict src setup-bridge
-pytest
+mypy
+pytest --cov --cov-branch --cov-report=term-missing --cov-fail-under=100
 PROPERTY_SCALE=20 pytest tests/test_properties.py
 ```
 - Line and branch coverage of `src/` must be 100%. The tests run the tool in subprocesses from copies of the folder, so coverage has to be measured there and mapped back; see the test plan.
 - `PROPERTY_SCALE` multiplies the generated examples and draws new ones on every run.
-- The shared CI gate comes from the owner's `.github` repository.
+- CI runs the same checks through the shared gate in the owner's `.github` repository (`standards.yml`), which also pins the tools (`python/requirements-dev.txt`). Nothing is pinned here.
 - **Never try out `setup-bridge` by hand on a computer that uses it.** It changes the real systemd, Task Scheduler and linger. Run it through the tests; real runs belong to the manual tests.
 - The tests don't run PowerShell. After a change to a script or a task definition, run the matching manual tests.
 
