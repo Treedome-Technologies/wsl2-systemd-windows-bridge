@@ -3,10 +3,8 @@
 The default run draws the same examples every time. To search further, with new examples on every
 run, multiply their number: `PROPERTY_SCALE=20 pytest tests/test_properties.py`.
 
-Values the requirements don't settle are left out of both the valid and the invalid ones: line and
-paragraph separators, format characters, code points that are unassigned, for private use or not
-allowed in XML, spaces at either end, names that Windows refuses, and distro names that don't start
-with a letter or digit.
+Values the requirements don't settle are left out of both the valid and the invalid ones: format
+characters, code points that are unassigned or for private use, and names that Windows refuses.
 """
 
 import os
@@ -56,8 +54,8 @@ MARKUP = "".join(QUOTES + CURLY_QUOTES)
 SPECIAL = string.punctuation + " " + "".join(CURLY_QUOTES)
 FORBIDDEN = {
     "folder": MARKUP + "\\",
-    "distro": "".join(c for c in SPECIAL if c not in "._-"),
-    "name": "".join(c for c in SPECIAL if c != "-") + "AZ",
+    "distro": "".join(c for c in SPECIAL if c not in "._-") + "é٣",
+    "name": "".join(c for c in SPECIAL if c != "-") + "AZé٣",
     "log": MARKUP + "\\",
     "source": MARKUP,
     "query": "",
@@ -66,6 +64,7 @@ CONTROLS = {
     "line-break": "\n",
     "low-controls": "".join(map(chr, range(0x20))),
     "high-controls": "".join(map(chr, range(0x7F, 0xA0))),
+    "separators-and-not-xml": "\u2028\u2029\ufffe\uffff",
 }
 PIECES = [
     "$(exit 1)",
@@ -86,6 +85,7 @@ PIECES = [
     "e\u0301",
     "🎸",
 ]
+SPACES = st.sampled_from(["", " ", "\u3000 "])
 HERE_STRING_END = re.compile(r"^['‘’‚‛]@", re.MULTILINE)
 
 ################################################################################
@@ -152,7 +152,7 @@ VALID = {
     "name": st.from_regex(r"[a-z0-9][a-z0-9-]{0,15}", fullmatch=True),
     "log": text(FORBIDDEN["log"] + ":*?|`"),
     "source": text(FORBIDDEN["source"]),
-    "query": text(),
+    "query": st.builds("{1}{0}{2}".format, text(), SPACES, SPACES),
 }
 
 
@@ -349,12 +349,12 @@ def test_forbidden_character_is_refused(setting: str, character: str, data: Data
 def test_control_character_is_refused(setting: str, kind: str, data: DataObject) -> None:
     """test_control_character_is_refused
 
-    A control character anywhere in an otherwise valid text is refused, with the setting's name,
-    and changes nothing (REQ-043, REQ-076).
+    A control character, a separator or a character XML can't hold, anywhere in an otherwise valid
+    text, is refused with the setting's name and changes nothing (REQ-043, REQ-076).
 
     Args:
         setting (str): The text setting.
-        kind (str): The group of control characters.
+        kind (str): The group of characters.
         data (DataObject): Draws the value.
     """
     check_refused(setting, data.draw(spoiled(setting, CONTROLS[kind]), label=setting))
