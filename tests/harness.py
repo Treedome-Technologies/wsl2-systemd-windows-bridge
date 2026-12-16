@@ -12,6 +12,8 @@ The interface the stand-ins accept, beyond what the requirements say:
 - `loginctl show-user <user> --property=Linger --value` (prints `yes` or `no`),
   `loginctl enable-linger <user>` and `loginctl disable-linger <user>`. Without the user they fail,
   as in a WSL shell, which is in no logind session.
+- `pkill --euid <uid> --exact --full '/usr/bin/sleep infinity 0'`, which exits 1 without a word when
+  there is no hold to end.
 - `wslpath -u 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'`; the path it
   prints is the PowerShell the tool runs. It is not on `PATH`.
 - `<powershell> -NoProfile -NonInteractive -Command <fixed bootstrap>`, the script on standard
@@ -22,8 +24,7 @@ The interface the stand-ins accept, beyond what the requirements say:
   - create holds one `Register-ScheduledTask -TaskPath '<folder>' -TaskName '<name>' -Xml @'`, the
     XML on its own lines and `'@` per task;
   - remove holds one `Unregister-ScheduledTask -TaskPath '<folder>' -TaskName '<name>'` per task,
-    after `Stop-ScheduledTask` with the same parameters for a task that holds WSL, and
-    `DeleteFolder(` only when install created the folder.
+    and `DeleteFolder(` only when install created the folder.
 - Create and remove may be elevated: the script on standard input then holds `-Verb RunAs` and the
   real script as `FromBase64String('<base64 of UTF-8>')`. A failure prints its error text on
   standard output and exits 1.
@@ -82,10 +83,19 @@ SID = "S-1-5-21-111-222-333-1001"
 REASON = "made-up failure: ünexpected"
 STATUS = 37
 
-FAKES = ("systemctl", "loginctl", "wslpath")
+FAKES = ("systemctl", "loginctl", "pkill", "wslpath")
 TRIPWIRES = ("powershell.exe", "wsl.exe", "schtasks.exe", "cmd.exe", "sudo", "git", "curl")
-REAL_PROGRAM = re.compile(r"/(?:systemctl|loginctl|wslpath|sudo)\b|/mnt/\w")
-CHANGES = ("link ", "stop ", "disable ", "enable-linger", "disable-linger", "create", "remove")
+REAL_PROGRAM = re.compile(r"/(?:systemctl|loginctl|pkill|wslpath|sudo)\b|/mnt/\w")
+CHANGES = (
+    "link ",
+    "stop ",
+    "disable ",
+    "enable-linger",
+    "disable-linger",
+    "create",
+    "remove",
+    "pkill",
+)
 
 Config = dict[str, object]
 World = dict[str, Any]
@@ -340,7 +350,7 @@ class Sandbox:
             "linger": False,
             "folders": {"\\": {"Someone Else's Task": "<Task/>"}},
             "active": [],
-            "orphans": [],
+            "holds": 0,
             "identity": [USER, SID],
         }
         self.clear_faults()

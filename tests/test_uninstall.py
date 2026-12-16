@@ -1,16 +1,12 @@
 """Checks that uninstall reverses what install recorded, and nothing else."""
 
 import os
-import re
 
 import pytest
 from conftest import RULES
 from harness import (
-    BOOT_HOLD,
     FOLDER,
-    KEEPALIVE,
     REASON,
-    SIGN_OUT,
     TRIGGERS,
     Sandbox,
     only,
@@ -86,20 +82,54 @@ def test_reverses_everything(sandbox: Sandbox) -> None:
     assert not sandbox.generated.exists()
 
 
-def test_holds_are_stopped(sandbox: Sandbox) -> None:
-    """test_holds_are_stopped
+def test_holds_are_ended(sandbox: Sandbox) -> None:
+    """test_holds_are_ended
 
-    Uninstall stops each hold before removing its task, and leaves the other tasks to end by
-    themselves (REQ-060).
+    Uninstall ends the running holds after removing the tasks that could start them again
+    (REQ-060).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
     """
     sandbox.install()
-    script = sandbox.uninstall().call("remove").script
-    assert sandbox.state["orphans"] == []
-    stopped = re.findall(r"Stop-ScheduledTask -TaskPath '[^']*' -TaskName '([^']*)'", script)
-    assert sorted(stopped) == sorted([KEEPALIVE, BOOT_HOLD, SIGN_OUT])
+    sandbox.state |= {"holds": 2}
+    changes = sandbox.uninstall().changes
+    assert changes[:2] == ["remove", "pkill"]
+    assert sandbox.state["holds"] == 0
+
+
+def test_holds_that_cannot_be_ended(sandbox: Sandbox) -> None:
+    """test_holds_that_cannot_be_ended
+
+    When ending the holds fails, uninstall says so and the next one tries again (REQ-060, REQ-070,
+    REQ-072).
+
+    Args:
+        sandbox (Sandbox): A fresh sandbox.
+    """
+    before = sandbox.snapshot()
+    sandbox.install()
+    sandbox.state |= {"holds": 1}
+    sandbox.fault("pkill")
+    assert REASON in sandbox.uninstall(status=1).err
+    sandbox.clear_faults()
+    assert sandbox.uninstall().changes == ["remove", "pkill"]
+    assert sandbox.snapshot() == before
+
+
+def test_holds_outlast_a_declined_removal(sandbox: Sandbox) -> None:
+    """test_holds_outlast_a_declined_removal
+
+    While the tasks are still there, their holds keep running (REQ-060, REQ-072).
+
+    Args:
+        sandbox (Sandbox): A fresh sandbox.
+    """
+    sandbox.install()
+    sandbox.state |= {"holds": 2}
+    sandbox.fault("remove")
+    assert "pkill" not in sandbox.uninstall(status=1).labels
+    assert sandbox.state["holds"] == 2
 
 
 def test_order(sandbox: Sandbox) -> None:

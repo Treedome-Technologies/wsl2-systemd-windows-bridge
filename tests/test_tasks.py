@@ -81,7 +81,7 @@ def hold(distro: str = DISTRO) -> tuple[str, str]:
     Returns:
         tuple[str, str]: The command and its arguments.
     """
-    return "conhost.exe", f"--headless wsl.exe -d {distro} --exec /usr/bin/sleep infinity"
+    return "conhost.exe", f"--headless wsl.exe -d {distro} --exec /usr/bin/sleep infinity 0"
 
 
 def starts(target: str, distro: str = DISTRO) -> tuple[str, str]:

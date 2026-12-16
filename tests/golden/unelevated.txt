@@ -88,7 +88,7 @@ Register-ScheduledTask -TaskPath '\' -TaskName 'Start WSL2' -Xml @'
 <Actions Context="Author">
 <Exec>
 <Command>conhost.exe</Command>
-<Arguments>--headless wsl.exe -d Example-Distro --exec /usr/bin/sleep infinity</Arguments>
+<Arguments>--headless wsl.exe -d Example-Distro --exec /usr/bin/sleep infinity 0</Arguments>
 </Exec>
 </Actions>
 </Task>
@@ -98,6 +98,6 @@ exit 0
 ######## remove
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-try { Stop-ScheduledTask -TaskPath '\' -TaskName 'Start WSL2'; Unregister-ScheduledTask -TaskPath '\' -TaskName 'Start WSL2' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { Unregister-ScheduledTask -TaskPath '\' -TaskName 'Start WSL2' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
 try { Unregister-ScheduledTask -TaskPath '\' -TaskName 'On Lock' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
 exit 0

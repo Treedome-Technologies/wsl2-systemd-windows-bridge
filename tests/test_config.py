@@ -517,5 +517,6 @@ def test_current_distro_is_checked(sandbox: Sandbox, name: str | None) -> None:
     done = sandbox.run("install", WSL_DISTRO_NAME=name)
     assert done.status == 1
     assert "WSL_DISTRO_NAME" in done.err
+    assert "normal WSL terminal" in done.err
     assert done.changes == []
     assert sandbox.snapshot() == before

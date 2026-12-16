@@ -30,7 +30,7 @@ def test_scripts_match_the_reviewed_copies(sandbox: Sandbox, case: str) -> None:
     """test_scripts_match_the_reviewed_copies
 
     Every script, with what is inside an elevated one, is the same as the reviewed copy (REQ-048,
-    REQ-060, REQ-062, REQ-069, REQ-083, REQ-092, REQ-093, REQ-094).
+    REQ-062, REQ-069, REQ-083, REQ-092, REQ-093, REQ-094).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.

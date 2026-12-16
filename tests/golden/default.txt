@@ -465,7 +465,7 @@ Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Star
 <Actions Context="Author">
 <Exec>
 <Command>conhost.exe</Command>
-<Arguments>--headless wsl.exe -d Example-Distro --exec /usr/bin/sleep infinity</Arguments>
+<Arguments>--headless wsl.exe -d Example-Distro --exec /usr/bin/sleep infinity 0</Arguments>
 </Exec>
 </Actions>
 </Task>
@@ -498,7 +498,7 @@ Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Star
 <Actions Context="Author">
 <Exec>
 <Command>conhost.exe</Command>
-<Arguments>--headless wsl.exe -d Example-Distro --exec /usr/bin/sleep infinity</Arguments>
+<Arguments>--headless wsl.exe -d Example-Distro --exec /usr/bin/sleep infinity 0</Arguments>
 </Exec>
 </Actions>
 </Task>
@@ -537,7 +537,7 @@ Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Rest
 </Exec>
 <Exec>
 <Command>conhost.exe</Command>
-<Arguments>--headless wsl.exe -d Example-Distro --exec /usr/bin/sleep infinity</Arguments>
+<Arguments>--headless wsl.exe -d Example-Distro --exec /usr/bin/sleep infinity 0</Arguments>
 </Exec>
 </Actions>
 </Task>
@@ -615,9 +615,9 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 try {
 try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Update WSL2' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
-try { Stop-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Restart WSL2 After Sign-out'; Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Restart WSL2 After Sign-out' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
-try { Stop-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Start WSL2 At Startup'; Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Start WSL2 At Startup' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
-try { Stop-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Start WSL2'; Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Start WSL2' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Restart WSL2 After Sign-out' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Start WSL2 At Startup' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Start WSL2' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
 try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Event example' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
 try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Resume' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
 try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Idle' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }

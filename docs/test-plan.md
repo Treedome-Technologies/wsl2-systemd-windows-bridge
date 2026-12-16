@@ -35,7 +35,7 @@ Only for what needs real Windows, Task Scheduler, WSL or a real systemd user man
 - Unless a row says otherwise, start from a default install.
 - Turn on "Enable All Tasks History" in Task Scheduler. A task's result 0x0 only says that Windows ran its program: whether the command inside WSL worked shows in the log.
 - For the tests with nobody signed in, turn off Windows' "Use my sign-in info to automatically finish setting up after an update" while they run. With it on, Windows signs the owner in by itself after a restart.
-- `journalctl --list-boots` can show the same boot ID across restarts of the distro. Tell a restart by a new line in `journalctl _TRANSPORT=kernel --grep="Linux version"`, or by a new process ID of the systemd user manager (`systemctl show --property=MainPID user@$(id -u)`).
+- A *distro start* is a line in `journalctl _PID=1 --grep='Startup finished'`. Other signs mislead: `journalctl --list-boots` and the kernel's "Linux version" line follow WSL's virtual machine, which can outlive the distro, and the systemd user manager can get the same process ID again.
 - A *test unit* is a oneshot user service with `ExecStart=/usr/bin/logger test-unit` and `WantedBy=` the target under test, enabled with `systemctl --user enable`.
 
 ## Test cases
@@ -87,18 +87,18 @@ Tests are named `<file>::<test>` in `tests/`. A requirement with automated and m
 | REQ-018 | `test_tasks.py::test_keepalive_with_update`, `test_tasks.py::test_keepalive_without_update`, `test_tasks.py::test_which_holds_exist` | Integration |
 | REQ-018 | Install with the startup trigger and `update` off. Sign out and in, and open no terminal. After five minutes `wsl.exe --list --running` in Windows shows `<distro>`. | Manual |
 | REQ-019 | `test_tasks.py::test_boot_hold`, `test_tasks.py::test_logon_types`, `test_tasks.py::test_which_holds_exist` | Integration |
-| REQ-019 | With a user service that logs the time every minute, restart and leave the computer at the sign-in screen for ten minutes, well past WSL's idle timeout. Sign in. The service logged through all ten minutes, and there is one "Linux version" line since the restart. | Manual |
-| REQ-019 | With the same service, restart, and at the sign-in screen put the computer to sleep for five minutes. Wake it, wait five minutes, sign in. There is one "Linux version" line since the restart, and the service logged between the wake and the sign-in. | Manual |
+| REQ-019 | With a user service that logs the time every minute, restart and leave the computer at the sign-in screen for ten minutes, well past WSL's idle timeout. Sign in. The service logged through all ten minutes, and there is one distro start since the restart. | Manual |
+| REQ-019 | With the same service, restart, and at the sign-in screen put the computer to sleep for five minutes. Wake it, wait five minutes, sign in. There is one distro start since the restart, and the service logged between the wake and the sign-in. | Manual |
 | REQ-020 | `test_tasks.py::test_sign_out_restart`, `test_tasks.py::test_logon_types`, `test_tasks.py::test_which_holds_exist` | Integration |
-| REQ-020 | With a user service that logs the time every second, sign out, wait five minutes and sign in. The journal shows a new "Linux version" line within about 15 seconds of the sign-out, and the service logging from then until the sign-in. | Manual |
+| REQ-020 | With a user service that logs the time every second, sign out, wait five minutes and sign in. The journal shows a new distro start within about 15 seconds of the sign-out, and the service logging from then until the sign-in. | Manual |
 | REQ-020 | With a long-running user service that uses Windows interop, such as an SSH agent relay, sign out and in three times. After each sign-in, `ls` on the mount of a Windows drive lists its files, `cmd.exe /c ver` prints the Windows version, and the service still does its work. | Manual |
-| REQ-020 | Sign out, sign in, and sign out again as soon as the desktop shows. The journal shows one new "Linux version" line per sign-out, and the distro still runs five minutes later. | Manual |
+| REQ-020 | Sign out, sign in, and sign out again as soon as the desktop shows. The journal shows one new distro start per sign-out, and the distro still runs five minutes later. | Manual |
 | REQ-021 | `test_tasks.py::test_sign_out_restart` | Integration |
-| REQ-021 | Switch to another Windows account, sign out there and return. There is no new "Linux version" line and the user manager's process ID is the same. | Manual |
+| REQ-021 | Switch to another Windows account, sign out there and return. There is no new distro start. | Manual |
 | REQ-022 | `test_tasks.py::test_keepalive_with_update`, `test_tasks.py::test_boot_hold` | Integration |
-| REQ-022 | Restart, wait two minutes at the sign-in screen and sign in. The journal shows one "Linux version" line since the restart, and the user manager's process started before the sign-in. | Manual |
+| REQ-022 | Restart, wait two minutes at the sign-in screen and sign in. The journal shows one distro start since the restart, from before the sign-in. | Manual |
 | REQ-023 | `test_tasks.py::test_holds_do_not_pile_up` | Integration |
-| REQ-023 | Count the holds with `pgrep -fc 'sleep infinity'`. In Task Scheduler, run "Start WSL2" and "Start WSL2 At Startup" while each already runs. The count is the same. | Manual |
+| REQ-023 | Count the holds with `pgrep -fc 'sleep infinity 0'`. In Task Scheduler, run "Start WSL2" and "Start WSL2 At Startup" while each already runs. The count is the same. | Manual |
 | REQ-024 | `test_tasks.py::test_update`, `test_tasks.py::test_keepalive_with_update` | Integration |
 | REQ-024 | Sign out and in, then sleep and wake. Each time, the history of "Update WSL2" shows `wsl.exe` and then `schtasks.exe` completed with result 0x0, and "Start WSL2" is running. | Manual |
 | REQ-024 | Install with `update = false` and sign out and in. There is no "Update WSL2" task, and "Start WSL2" is running. | Manual |
@@ -164,8 +164,8 @@ Tests are named `<file>::<test>` in `tests/`. A requirement with automated and m
 | Requirement | Test | Kind |
 |---|---|---|
 | REQ-059 | `test_uninstall.py::test_reverses_everything`, `test_uninstall.py::test_order`, `test_uninstall.py::test_ignores_the_configuration`, `test_uninstall.py::test_works_outside_the_installing_distro_environment`, `test_uninstall.py::test_only_its_own_targets` | Integration |
-| REQ-060 | `test_uninstall.py::test_holds_are_stopped`, `test_scripts.py::test_scripts_match_the_reviewed_copies` | Integration |
-| REQ-060 | Restart, sign in and note `pgrep -fa 'sleep infinity'`. Run uninstall from a terminal: the same command then shows nothing. Sign out and in: `ls` on the mount of a Windows drive lists its files. | Manual |
+| REQ-060 | `test_uninstall.py::test_holds_are_ended`, `test_uninstall.py::test_holds_that_cannot_be_ended`, `test_uninstall.py::test_holds_outlast_a_declined_removal` | Integration |
+| REQ-060 | Restart, sign in and note `pgrep -fa 'sleep infinity 0'`. Run uninstall from a terminal: the same command then shows nothing. Sign out and in: `ls` on the mount of a Windows drive lists its files. | Manual |
 | REQ-061 | `test_uninstall.py::test_reverses_everything`, `test_install.py::test_install_killed_between_two_tasks` | Integration |
 | REQ-061 | Run uninstall after a default install. Task Scheduler shows neither the tasks nor the folder. | Manual |
 | REQ-062 | `test_uninstall.py::test_existing_task_folder_stays`, `test_uninstall.py::test_created_folder_in_use_stays`, `test_uninstall.py::test_root_folder_is_never_removed` | Integration |
