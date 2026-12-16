@@ -20,14 +20,14 @@ Each row holds one requirement with one keyword, so it can be tested on its own.
 - **Update task:** the Windows task that updates WSL and then starts the keep-alive task.
 - **Task folder:** the one Task Scheduler folder that holds every task the tool creates.
 - **Installing user:** the Windows account that runs install; every task runs as this account.
-- **Distro:** the WSL distro every task targets: the configured one, or else the one install runs in, which is the one install links the targets into.
+- **Distro:** the WSL distro install runs in: install links the targets into it, and every task targets it.
 - **Configuration:** the optional settings file next to the tool. The *example configuration* documents every setting at its default.
 - **Tool folder:** the folder holding the tool's files (a clone or a download), which install links the targets from.
 - **Install record:** the local file in which install records each step before taking it, and from which uninstall works.
 - **Linger:** systemd's setting that keeps a user's service manager running without a login session.
 - **Elevation:** running as administrator after one Windows UAC prompt.
 - **Out of scope:**
-  - Sign-out and shutdown triggers: shutdown ends WSL, which stops systemd's units in order; sign-out ends WSL too or, with the hold tasks, restarts the distro, which stops them the same way. Consumer units use their own stop action; a Windows task would race the teardown.
+  - Sign-out and shutdown triggers: sign-out ends WSL or, with the hold tasks, restarts the distro, which stops systemd's units; consumer units use their own stop action, for which WSL allows only a short time. Windows can end WSL at shutdown before any stop action runs. A Windows task would race the teardown either way.
   - Repairing a distro left running across a sign-out: the tool restarts it at sign-out instead.
   - Whether services can reach Windows drives or start Windows programs while nobody is signed in: that is WSL's and Windows' own behavior, as for any task run whether the user is logged on or not.
   - A trigger before sleep: Task Scheduler has none, and a task fired by the sleep event runs only after wake.
@@ -51,7 +51,7 @@ Each row holds one requirement with one keyword, so it can be tested on its own.
 | REQ-005 | When a trigger task fires, it SHALL start its target in WSL without waiting for the consumer units to finish. | `conhost.exe --headless wsl.exe -d <distro> --exec systemctl --user start --no-block windows-<trigger>.target` |
 | REQ-006 | Every start of a target SHALL start each consumer unit attached to it, including when the target was started before. | Verified: a oneshot unit runs on every start |
 | REQ-007 | A target SHALL become inactive again once the units it started no longer need it. | `StopWhenUnneeded=yes`; so each firing is a full start and stop (REQ-091) |
-| REQ-008 | The startup task SHALL fire at boot, before any user signs in. | `BootTrigger` with logon type `S4U` ("run whether user is logged on or not") |
+| REQ-008 | The startup task SHALL fire at boot, before any user signs in. | `BootTrigger` with logon type `S4U` ("run whether user is logged on or not"). With Windows' Fast Startup on, a power-on after "Shut down" may not count as a boot to Task Scheduler; a restart does |
 | REQ-009 | Every task except the startup, boot-hold and sign-out restart tasks SHALL run only while the installing user is logged on, in that user's desktop session. | Logon type `InteractiveToken`; those three use `S4U` |
 | REQ-010 | When a trigger or rule task fires while its previous run is still going, the new run SHALL be queued, not dropped. | `MultipleInstancesPolicy=Queue`; e.g. a quick lock and unlock |
 | REQ-011 | Each trigger or rule task SHALL have a time limit, after which Task Scheduler ends it. | `ExecutionTimeLimit=PT5M` |
@@ -74,13 +74,13 @@ Each row holds one requirement with one keyword, so it can be tested on its own.
 | ID | Requirement | Notes |
 |---|---|---|
 | REQ-018 | With keep-alive enabled, WSL SHALL be held running from the installing user's logon. | `keepalive = true` (default). Task "Start WSL2": `InteractiveToken`, `RunLevel=LeastPrivilege`, `conhost.exe --headless wsl.exe -d <distro> --exec /usr/bin/sleep infinity`, `ExecutionTimeLimit=PT0S`. Triggers: `LogonTrigger` and the resume trigger's wake event when update is off; none when update is on, since the update task starts it |
-| REQ-019 | With keep-alive and the startup trigger both enabled, WSL SHALL be held running from boot, whether or not anyone is signed in. | Task "Start WSL2 At Startup": `BootTrigger` only, logon type `S4U`, `RunLevel=LeastPrivilege`, the same hold, `ExecutionTimeLimit=PT0S`. Without a hold, WSL stops a distro no client holds after about 15 s (`instanceIdleTimeout`); observed: with no hold and nobody signed in, the distro shut down about 30 s after boot. No wake trigger: verified that the hold survives sleep |
+| REQ-019 | With keep-alive and the startup trigger both enabled, WSL SHALL be held running from boot, whether or not anyone is signed in. | Task "Start WSL2 At Startup": `BootTrigger` only, logon type `S4U`, `RunLevel=LeastPrivilege`, the same hold, `ExecutionTimeLimit=PT0S`. Without a hold, WSL stops a distro no client holds after about 15 s (`instanceIdleTimeout`); observed: with no hold and nobody signed in, the distro shut down about 30 s after boot. No wake trigger: verified that the hold survives sleep. Fast Startup: as for REQ-008 |
 | REQ-020 | With the hold from boot enabled, each sign-out of the installing user SHALL restart the distro and hold it running again. | Task "Restart WSL2 After Sign-out": `EventTrigger` on the System log, provider `Microsoft-Windows-Winlogon`, event ID 7002; logon type `S4U`, `RunLevel=LeastPrivilege`, `ExecutionTimeLimit=PT0S`; actions `wsl.exe --terminate <distro>`, then the same hold. Works around WSL, not Task Scheduler: a distro left running across a sign-out loses the Windows drive mounts (every access fails with EIO) and the Windows interop of long-running processes until WSL restarts, while an `S4U` Windows program runs through a sign-out untouched. Measured: WSL back about 11 to 13 s after sign-out |
 | REQ-021 | Another account's sign-out SHALL NOT restart the distro. | The trigger matches `EventData/Data[@Name='UserSid']` against the installing user's SID |
 | REQ-022 | Each hold SHALL use the WSL instance already running, when there is one. | `wsl.exe` attaches to the running instance, also across the `S4U` and interactive logon sessions |
 | REQ-023 | Starting a hold that already runs SHALL NOT add a second one. | Keep-alive and boot-hold tasks: `MultipleInstancesPolicy=IgnoreNew`. Sign-out restart task: `StopExisting`, so a new sign-out replaces the hold from the last one |
 | REQ-024 | With update enabled, WSL SHALL be updated at the installing user's logon and on wake from sleep, before the keep-alive task starts. | `update = true` (default). Task "Update WSL2": `InteractiveToken`, `RunLevel=HighestAvailable`, `LogonTrigger`, same wake event as the resume trigger; actions `wsl.exe --update`, then `schtasks.exe /run /tn "<folder>Start WSL2"` |
-| REQ-025 | The keep-alive task SHALL start even when the WSL update fails. | e.g. offline. Relies on Task Scheduler running the next action whatever the previous one's exit status |
+| REQ-025 | The keep-alive task SHALL start even when the WSL update fails. | e.g. offline. Relies on Task Scheduler running the next action whatever the previous one's exit status, so it needs an update that ends by itself: after one ended by the time limit (REQ-026), the keep-alive task starts at the next logon or wake |
 | REQ-026 | Task Scheduler SHALL end the WSL update after one hour. | `ExecutionTimeLimit=PT1H` |
 
 ### 2.4 Configuration
@@ -88,52 +88,52 @@ Each row holds one requirement with one keyword, so it can be tested on its own.
 
 | ID | Requirement | Notes |
 |---|---|---|
-| REQ-027 | Without a configuration, the tool SHALL enable every built-in trigger, the keep-alive task and the update task, in the default task folder and the distro install runs in. | `config.toml` is optional; defaults in `settings.py` |
+| REQ-027 | Without a configuration, the tool SHALL enable every built-in trigger, the keep-alive task and the update task, in the default task folder. | `config.toml` is optional; defaults in `settings.py` |
 | REQ-028 | Each setting the configuration leaves out SHALL keep its default. | |
 | REQ-029 | The configuration SHALL let the owner turn off each built-in trigger on its own. | `[triggers]`, one boolean per trigger. A disabled trigger gets neither a task nor a linked target |
 | REQ-030 | The configuration SHALL let the owner choose the task folder, either the root folder or one folder one level below it. | `[tasks] folder`: `'\'` or `'\Name\'`; default `'\wsl2-systemd-windows-bridge\'` |
-| REQ-031 | The configuration SHALL let the owner choose the WSL distro the tasks run in. | `[tasks] distro`; empty or absent means the distro install runs in (REQ-047) |
-| REQ-032 | The configuration SHALL let the owner turn off the keep-alive task. | `[tasks] keepalive` |
-| REQ-033 | The configuration SHALL let the owner turn off the update task. | `[tasks] update` |
-| REQ-034 | The configuration SHALL let the owner choose, for each task on its own, whether it runs on battery. | Default for every task: it starts whether or not the computer runs on battery, and isn't ended when the computer switches to battery (`DisallowStartIfOnBatteries=false`, `StopIfGoingOnBatteries=false`). Turned off: it doesn't start on battery and is ended when the computer switches to battery (both `true`). `[on_battery]`, one boolean per built-in trigger plus `keepalive`, `hold` and `update`, where `hold` covers both the boot-hold and sign-out restart tasks; `on_battery` in each `[[event_rule]]`. Turning it off for `keepalive` or `hold` lets WSL shut down on battery, and user services with it |
-| REQ-035 | The tool SHALL reject a configuration that enables the update task with the keep-alive task disabled. | The update task starts the keep-alive task |
-| REQ-036 | The tool SHALL reject a configuration that holds any unknown setting or table. | Top level, `[triggers]`, `[tasks]`, `[on_battery]` and each `[[event_rule]]` |
-| REQ-037 | The tool SHALL reject a configuration value of the wrong type or format. | Booleans must be booleans; strings must match their patterns. Folder name, log and source: no space of any kind at either end, since it is almost certainly a typo and hard to see; a query is kept as written |
-| REQ-038 | The tool SHALL reject an event rule that lacks a name or an event log. | `name`, `log` |
-| REQ-039 | The tool SHALL reject an event rule unless it has either a query, or a source and/or an event ID, but not both. | `query` vs. `source` / `id` |
-| REQ-040 | The tool SHALL reject an event ID outside Windows' event ID range. | Whole number 0 to 65535; `true` / `false` are not IDs |
-| REQ-041 | The tool SHALL reject a blank query. | `query`: the rule's XPath filter (REQ-016); empty or only spaces is blank |
-| REQ-042 | The tool SHALL reject two event rules with the same name. | |
-| REQ-043 | Each configuration error SHALL name the file, the setting, what is allowed, and the value found. | e.g. `<path>: tasks.folder must be '\' or one folder like '\Custom\', got '...'` |
-| REQ-044 | The example configuration SHALL show every setting at its default. | `config.example.toml`; `test_example_shows_every_default`, `test_example_installs_the_defaults` |
+| REQ-031 | The configuration SHALL let the owner turn off the keep-alive task. | `[tasks] keepalive` |
+| REQ-032 | The configuration SHALL let the owner turn off the update task. | `[tasks] update` |
+| REQ-033 | The configuration SHALL let the owner choose, for each task on its own, whether it runs on battery. | Default for every task: it starts whether or not the computer runs on battery, and isn't ended when the computer switches to battery (`DisallowStartIfOnBatteries=false`, `StopIfGoingOnBatteries=false`). Turned off: it doesn't start on battery and is ended when the computer switches to battery (both `true`). `[on_battery]`, one boolean per built-in trigger plus `keepalive`, `hold` and `update`, where `hold` covers both the boot-hold and sign-out restart tasks; `on_battery` in each `[[event_rule]]`. Turning it off for `keepalive` or `hold` lets WSL shut down on battery, and user services with it |
+| REQ-034 | The tool SHALL reject a configuration that enables the update task with the keep-alive task disabled. | The update task starts the keep-alive task |
+| REQ-035 | The tool SHALL reject a configuration that holds any unknown setting or table. | Top level, `[triggers]`, `[tasks]`, `[on_battery]` and each `[[event_rule]]` |
+| REQ-036 | The tool SHALL reject a configuration value of the wrong type or format. | Booleans must be booleans; strings must match their patterns. Folder name, log and source: no space of any kind at either end, since it is almost certainly a typo and hard to see; a query is kept as written |
+| REQ-037 | The tool SHALL reject an event rule that lacks a name or an event log. | `name`, `log` |
+| REQ-038 | The tool SHALL reject an event rule unless it has either a query, or a source and/or an event ID, but not both. | `query` vs. `source` / `id` |
+| REQ-039 | The tool SHALL reject an event ID outside Windows' event ID range. | Whole number 0 to 65535; `true` / `false` are not IDs |
+| REQ-040 | The tool SHALL reject a blank query. | `query`: the rule's XPath filter (REQ-016); empty or only spaces is blank |
+| REQ-041 | The tool SHALL reject two event rules with the same name. | |
+| REQ-042 | Each configuration error SHALL name the file, the setting, what is allowed, and the value found. | e.g. `<path>: tasks.folder must be '\' or one folder like '\Custom\', got '...'` |
+| REQ-043 | The example configuration SHALL show every setting at its default. | `config.example.toml`; `test_example_shows_every_default`, `test_example_installs_the_defaults` |
 
 ### 2.5 Install
 *As the owner, I want one command to set everything up, and no change at all when it can't finish, so that a failed install leaves nothing behind.*
 
 | ID | Requirement | Notes |
 |---|---|---|
-| REQ-045 | Install SHALL refuse to run while an install record exists. | `install-state.json`; uninstall first |
-| REQ-046 | Install SHALL load and validate the whole configuration before changing anything. | |
-| REQ-047 | Install SHALL determine the distro, the configured one or else the one install runs in, and validate it before creating any task. | `[tasks] distro`, else `WSL_DISTRO_NAME`, checked like `distro` (REQ-075). Every task passes `-d <distro>`, so all tasks target the distro install links the targets into; `wsl.exe --terminate` needs a name anyway |
-| REQ-048 | When it creates any task, install SHALL read the installing user's name and SID from Windows. | `[System.Security.Principal.WindowsIdentity]::GetCurrent()`: `.Name` and `.User.Value`; kept only in the task definitions (REQ-086) |
-| REQ-049 | Before changing anything, install SHALL refuse when any task it would create already exists in the task folder, and SHALL NOT replace it. | Probed with the COM `Schedule.Service` API; the error names the first task found |
-| REQ-050 | Install SHALL link each enabled built-in trigger's target and each generated target into the owner's systemd user manager. | `systemctl --user link` |
-| REQ-051 | Install SHALL turn on linger for the WSL user when it is off. | `loginctl enable-linger` |
-| REQ-052 | Install SHALL NOT turn on linger when it creates no tasks. | Nothing enabled (REQ-056) |
-| REQ-053 | Install SHALL create every task in the task folder. | |
-| REQ-054 | Install SHALL create the task folder when it doesn't exist. | Recorded, so uninstall removes only a folder install created (REQ-062) |
-| REQ-055 | Install SHALL create the tasks only after every systemd change. | Task Scheduler calls this registering. Order: generated target files, links (built-in targets, then generated ones), linger, tasks; so undoing unlinks every target before deleting a file, and the UAC prompt comes last |
-| REQ-056 | Install SHALL NOT call Windows when no built-in trigger, event rule or keep-alive task is enabled. | |
-| REQ-057 | Install SHALL record each step in the install record before taking it. | Linked targets, generated files, whether it turned linger on, and the tasks (folder, names, whether elevated, whether it created the folder) |
-| REQ-058 | When any install step fails, install SHALL undo every recorded step. | Rollback runs uninstall (REQ-060 to REQ-073) |
-| REQ-059 | When any install step fails, install SHALL exit with a failure status. | Exit status 1 |
+| REQ-044 | Install SHALL refuse to run while an install record exists. | `install-state.json`; uninstall first |
+| REQ-045 | Install SHALL load and validate the whole configuration before changing anything. | |
+| REQ-046 | Install SHALL determine the distro it runs in and validate it before creating any task. | `WSL_DISTRO_NAME` (REQ-075). Every task passes `-d <distro>`, so all tasks target the distro install links the targets into; `wsl.exe --terminate` needs a name anyway |
+| REQ-047 | When it creates any task, install SHALL read the installing user's name and SID from Windows. | `[System.Security.Principal.WindowsIdentity]::GetCurrent()`: `.Name` and `.User.Value`; kept only in the task definitions (REQ-086) |
+| REQ-048 | Before changing anything, install SHALL refuse when any task it would create already exists in the task folder, and SHALL NOT replace it. | Probed with the COM `Schedule.Service` API; the error names the first task found |
+| REQ-049 | Install SHALL link each enabled built-in trigger's target and each generated target into the owner's systemd user manager. | `systemctl --user link` |
+| REQ-050 | Install SHALL turn on linger for the WSL user when it is off. | `loginctl enable-linger` |
+| REQ-051 | Install SHALL NOT turn on linger when it creates no tasks. | Nothing enabled (REQ-055) |
+| REQ-052 | Install SHALL create every task in the task folder. | |
+| REQ-053 | Install SHALL create the task folder when it doesn't exist. | Recorded, so uninstall removes only a folder install created (REQ-062) |
+| REQ-054 | Install SHALL create the tasks only after every systemd change. | Task Scheduler calls this registering. Order: generated target files, links (built-in targets, then generated ones), linger, tasks; so undoing unlinks every target before deleting a file, and the UAC prompt comes last |
+| REQ-055 | Install SHALL NOT call Windows when no built-in trigger, event rule or keep-alive task is enabled. | |
+| REQ-056 | Install SHALL record each step in the install record before taking it. | Linked targets, generated files, whether it turned linger on, and the tasks (folder, names, whether elevated, whether it created the folder) |
+| REQ-057 | When any install step fails, install SHALL undo every recorded step. | Rollback runs uninstall (REQ-059 to REQ-073) |
+| REQ-058 | When any install step fails, install SHALL exit with a failure status. | Exit status 1 |
 
 ### 2.6 Uninstall
 *As the owner, I want uninstall to remove exactly what install did, so that nothing else is touched even if I changed the configuration since.*
 
 | ID | Requirement | Notes |
 |---|---|---|
-| REQ-060 | Uninstall SHALL reverse exactly the steps in the install record, newest first, whatever the configuration now says. | Order: tasks, linger, targets, generated files |
+| REQ-059 | Uninstall SHALL reverse exactly the steps in the install record, newest first, whatever the configuration now says. | Order: tasks, linger, targets, generated files |
+| REQ-060 | Uninstall SHALL stop every running hold before removing its task. | Windows doesn't end a running task when it is removed. A hold left behind would keep the distro running through the next sign-out with nothing to restart it, which breaks the Windows drives and interop (REQ-020). `Stop-ScheduledTask` |
 | REQ-061 | Uninstall SHALL remove every task the install record lists. | Task Scheduler calls this unregistering |
 | REQ-062 | Uninstall SHALL remove the task folder only when install created it and it holds no tasks or folders. | |
 | REQ-063 | Uninstall SHALL turn linger off only when install turned it on. | |
@@ -147,7 +147,7 @@ Each row holds one requirement with one keyword, so it can be tested on its own.
 | REQ-071 | Uninstall SHALL delete the install record once every recorded step is undone. | A step whose work is already gone counts as undone |
 | REQ-072 | When any recorded step can't be undone, uninstall SHALL keep that step in the install record, so a later uninstall can finish it. | e.g. the UAC prompt declined: the tasks stay recorded |
 | REQ-073 | Without an install record, uninstall SHALL change nothing and say there is nothing to uninstall. | Exit status 0 |
-| REQ-074 | With an unreadable install record, uninstall SHALL change nothing and exit with a failure status. | Exit status 1 |
+| REQ-074 | With an unreadable install record, uninstall SHALL change nothing and exit with a failure status. | Exit status 1. Also a record that doesn't have the shape install writes |
 
 ## 3. Non-functional requirements
 Every subsection below is always present. One with nothing to require says "None." and why.
@@ -155,7 +155,7 @@ Every subsection below is always present. One with nothing to require says "None
 ### 3.1 Security
 | ID | Requirement | Notes |
 |---|---|---|
-| REQ-075 | The tool SHALL reject a task folder, distro, rule name, event log or event source holding any character that could end a quoted PowerShell string, a task argument or XML markup. | Values land in single-quoted PowerShell strings, task arguments and XML. Folder and log: no `\` inside, `'`, `"`, `<`, `>`, `&`. Folder also: no `*`, `?`, `[`, `]` or backtick, which PowerShell could read as wildcards and so remove another folder's tasks. Source: no `'`, `"`, `<`, `>`, `&`. Distro: ASCII letters, digits, `.`, `_`, `-`, starting with a letter or digit, so that `wsl.exe` can't read it as an option. Rule name: lowercase ASCII letters, digits, `-`, starting with a letter or digit. Curly quotes (`‘`, `’`, `‚`, `‛`, `“`, `”`, `„`) are refused in all of them: PowerShell reads them as plain quotes |
+| REQ-075 | The tool SHALL reject a task folder, distro, rule name, event log or event source holding any character that could end a quoted PowerShell string, a task argument or XML markup. | Values land in single-quoted PowerShell strings, task arguments and XML. Folder and log: no `\` inside, `'`, `"`, `<`, `>`, `&`. Folder also: no `/`, which Windows could read as a nested folder, and no `*`, `?`, `[`, `]` or backtick, which PowerShell could read as wildcards and so remove another folder's tasks. Source: no `'`, `"`, `<`, `>`, `&`. Distro: ASCII letters, digits, `.`, `_`, `-`, starting with a letter or digit, so that `wsl.exe` can't read it as an option. Rule name: lowercase ASCII letters, digits, `-`, starting with a letter or digit. Curly quotes (`‘`, `’`, `‚`, `‛`, `“`, `”`, `„`) are refused in all of them: PowerShell reads them as plain quotes |
 | REQ-076 | The tool SHALL reject a line break, any other control character and any character XML can't hold in every text setting, the query included. | Line breaks include the Unicode line and paragraph separators (U+2028, U+2029); XML 1.0 can't hold U+FFFE and U+FFFF. A query line starting with `'@` would end the PowerShell here-string that carries the task XML |
 | REQ-077 | The tool SHALL escape every value it places in a task definition or event subscription as XML. | Built with `xml.etree.ElementTree` |
 | REQ-078 | Install and uninstall SHALL request elevation only when the startup task, the boot-hold task, the sign-out restart task or the update task is among the tasks. | Only an administrator can create an `S4U` or highest-privilege task; the boot-hold and sign-out restart tasks exist only with the startup task, so they add no prompt |
@@ -186,10 +186,10 @@ Every subsection below is always present. One with nothing to require says "None
 |---|---|---|
 | REQ-092 | A PowerShell run SHALL stop at its first error. | `$ErrorActionPreference = 'Stop'` |
 | REQ-093 | A PowerShell run SHALL report success or failure through its exit status. | Every script ends with `exit 0`, since an exception the script catches itself still makes `powershell.exe` exit 1 |
-| REQ-094 | An elevated PowerShell run that fails SHALL report its error text back to the tool. | Through a second temp file |
+| REQ-094 | An elevated PowerShell run that fails SHALL report its error text back to the tool. | Through a second temp file; without one, because the script never started, its exit status |
 | REQ-095 | The tool SHALL pass PowerShell scripts of any length without reaching Windows' command-line limit. | Scripts go on standard input to a fixed bootstrap command; limit 32767 characters |
 | REQ-096 | The tool SHALL pass non-ASCII text to PowerShell unchanged. | UTF-8 both ways |
-| REQ-097 | An interrupted install SHALL be undoable by uninstall. | REQ-057 |
+| REQ-097 | An interrupted install SHALL be undoable by uninstall. | REQ-056 |
 
 ### 3.5 Performance
 None. Trigger tasks hand off to systemd without waiting (REQ-005), and no listener process runs: Task Scheduler does the watching.
