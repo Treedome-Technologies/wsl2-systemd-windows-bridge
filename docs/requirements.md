@@ -105,7 +105,7 @@ Each row holds one requirement with one keyword, so it can be tested on its own.
 | REQ-041 | The tool SHALL reject a blank query. | `query`: the rule's XPath filter (REQ-016); empty or only spaces is blank |
 | REQ-042 | The tool SHALL reject two event rules with the same name. | |
 | REQ-043 | Each configuration error SHALL name the file, the setting, what is allowed, and the value found. | e.g. `<path>: tasks.folder must be '\' or one folder like '\Custom\', got '...'` |
-| REQ-044 | The example configuration SHALL show every setting at its default. | `config.example.toml`; `test_example_config_matches_the_defaults` |
+| REQ-044 | The example configuration SHALL show every setting at its default. | `config.example.toml`; `test_example_shows_every_default`, `test_example_installs_the_defaults` |
 
 ### 2.5 Install
 *As the owner, I want one command to set everything up, and no change at all when it can't finish, so that a failed install leaves nothing behind.*
@@ -122,7 +122,7 @@ Each row holds one requirement with one keyword, so it can be tested on its own.
 | REQ-052 | Install SHALL NOT turn on linger when it creates no tasks. | Nothing enabled (REQ-056) |
 | REQ-053 | Install SHALL create every task in the task folder. | |
 | REQ-054 | Install SHALL create the task folder when it doesn't exist. | Recorded, so uninstall removes only a folder install created (REQ-062) |
-| REQ-055 | Install SHALL create the tasks only after every systemd change. | Task Scheduler calls this registering. Order: targets, generated targets, linger, tasks; so the UAC prompt comes last |
+| REQ-055 | Install SHALL create the tasks only after every systemd change. | Task Scheduler calls this registering. Order: generated target files, links (built-in targets, then generated ones), linger, tasks; so undoing unlinks every target before deleting a file, and the UAC prompt comes last |
 | REQ-056 | Install SHALL NOT call Windows when no built-in trigger, event rule or keep-alive task is enabled. | |
 | REQ-057 | Install SHALL record each step in the install record before taking it. | Linked targets, generated files, whether it turned linger on, and the tasks (folder, names, whether elevated, whether it created the folder) |
 | REQ-058 | When any install step fails, install SHALL undo every recorded step. | Rollback runs uninstall (REQ-060 to REQ-073) |
@@ -155,7 +155,7 @@ Every subsection below is always present. One with nothing to require says "None
 ### 3.1 Security
 | ID | Requirement | Notes |
 |---|---|---|
-| REQ-075 | The tool SHALL reject a task folder, distro, rule name, event log or event source holding any character that could end a quoted PowerShell string, a task argument or XML markup. | Values land in single-quoted PowerShell strings, task arguments and XML. Folder and log: no `\` inside, `'`, `"`, `<`, `>`, `&`. Source: no `'`, `"`, `<`, `>`, `&`. Distro: ASCII letters, digits, `.`, `_`, `-`, starting with a letter or digit, so that `wsl.exe` can't read it as an option. Rule name: lowercase ASCII letters, digits, `-`, starting with a letter or digit. Curly quotes (`‘`, `’`, `‚`, `‛`, `“`, `”`, `„`) are refused in all of them: PowerShell reads them as plain quotes |
+| REQ-075 | The tool SHALL reject a task folder, distro, rule name, event log or event source holding any character that could end a quoted PowerShell string, a task argument or XML markup. | Values land in single-quoted PowerShell strings, task arguments and XML. Folder and log: no `\` inside, `'`, `"`, `<`, `>`, `&`. Folder also: no `*`, `?`, `[`, `]` or backtick, which PowerShell could read as wildcards and so remove another folder's tasks. Source: no `'`, `"`, `<`, `>`, `&`. Distro: ASCII letters, digits, `.`, `_`, `-`, starting with a letter or digit, so that `wsl.exe` can't read it as an option. Rule name: lowercase ASCII letters, digits, `-`, starting with a letter or digit. Curly quotes (`‘`, `’`, `‚`, `‛`, `“`, `”`, `„`) are refused in all of them: PowerShell reads them as plain quotes |
 | REQ-076 | The tool SHALL reject a line break, any other control character and any character XML can't hold in every text setting, the query included. | Line breaks include the Unicode line and paragraph separators (U+2028, U+2029); XML 1.0 can't hold U+FFFE and U+FFFF. A query line starting with `'@` would end the PowerShell here-string that carries the task XML |
 | REQ-077 | The tool SHALL escape every value it places in a task definition or event subscription as XML. | Built with `xml.etree.ElementTree` |
 | REQ-078 | Install and uninstall SHALL request elevation only when the startup task, the boot-hold task, the sign-out restart task or the update task is among the tasks. | Only an administrator can create an `S4U` or highest-privilege task; the boot-hold and sign-out restart tasks exist only with the startup task, so they add no prompt |
