@@ -44,7 +44,7 @@ def task_xml(logon: str = "InteractiveToken") -> str:
         str: The definition.
     """
     namespace = TASK_NAMESPACE.strip("{}")
-    principal = f"<Principals><Principal><LogonType>{logon}</LogonType></Principal></Principals>"
+    principal = f"<RegistrationInfo><Source>example</Source></RegistrationInfo><Principals><Principal><LogonType>{logon}</LogonType></Principal></Principals>"
     return f'<Task xmlns="{namespace}">{principal}</Task>'
 
 
