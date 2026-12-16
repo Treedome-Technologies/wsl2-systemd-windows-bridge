@@ -331,7 +331,7 @@ def test_command_for_linger(sandbox: Sandbox) -> None:
     """
     sandbox.install(only("lock"))
     sandbox.fault("disable-linger")
-    assert "loginctl disable-linger" in sandbox.uninstall(status=1).err
+    assert "loginctl disable-linger example" in sandbox.uninstall(status=1).err
 
 
 def test_missing_powershell(sandbox: Sandbox) -> None:

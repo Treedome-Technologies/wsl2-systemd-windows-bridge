@@ -10,7 +10,8 @@ The interface the stand-ins accept, beyond what the requirements say:
   `systemctl --user disable <target>`. On a target that isn't linked, `stop` exits 5 with
   "Unit <target> not loaded." and `disable` exits 1 with "Unit <target> does not exist".
 - `loginctl show-user <user> --property=Linger --value` (prints `yes` or `no`),
-  `loginctl enable-linger` and `loginctl disable-linger`.
+  `loginctl enable-linger <user>` and `loginctl disable-linger <user>`. Without the user they fail,
+  as in a WSL shell, which is in no logind session.
 - `wslpath -u 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'`; the path it
   prints is the PowerShell the tool runs. It is not on `PATH`.
 - `<powershell> -NoProfile -NonInteractive -Command <fixed bootstrap>`, the script on standard

@@ -14,6 +14,7 @@ Anything outside the interface described in `harness.py` fails and is marked as 
 """
 
 import base64
+import getpass
 import json
 import os
 import re
@@ -345,7 +346,10 @@ def run_loginctl(state: State, arguments: list[str]) -> Reply:
         Reply: What loginctl prints and its status.
     """
     if arguments in (["enable-linger"], ["disable-linger"]):
-        state["linger"] = arguments == ["enable-linger"]
+        # A WSL shell runs outside every logind session, so logind can't tell whose linger is meant.
+        return Reply(1, "", "Could not enable linger: No such device or address\n")
+    if arguments in (["enable-linger", getpass.getuser()], ["disable-linger", getpass.getuser()]):
+        state["linger"] = arguments[0] == "enable-linger"
         return Reply()
     shows_linger = len(arguments) == 4 and arguments[0] == "show-user" and arguments[1] != ""
     if shows_linger and sorted(arguments[2:]) == ["--property=Linger", "--value"]:

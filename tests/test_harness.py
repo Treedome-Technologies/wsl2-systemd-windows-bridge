@@ -270,7 +270,7 @@ def test_systemd_stand_ins(bare_sandbox: Sandbox) -> None:
     assert bare_sandbox.links() == {}
     show = ["loginctl", "show-user", "example", "--property=Linger", "--value"]
     assert bare_sandbox.execute(show).out == "no\n"
-    assert bare_sandbox.execute(["loginctl", "enable-linger"]).status == 0
+    assert bare_sandbox.execute(["loginctl", "enable-linger", "example"]).status == 0
     assert bare_sandbox.execute(show).out == "yes\n"
 
 
@@ -283,10 +283,10 @@ def test_faults(bare_sandbox: Sandbox) -> None:
         bare_sandbox (Sandbox): A sandbox without the tool.
     """
     bare_sandbox.fault("enable-linger")
-    done = bare_sandbox.execute(["loginctl", "enable-linger"])
+    done = bare_sandbox.execute(["loginctl", "enable-linger", "example"])
     assert (done.status, done.err, bare_sandbox.state["linger"]) == (STATUS, f"{REASON}\n", False)
     bare_sandbox.fault("enable-linger", "fail-after")
-    done = bare_sandbox.execute(["loginctl", "enable-linger"])
+    done = bare_sandbox.execute(["loginctl", "enable-linger", "example"])
     assert (done.status, bare_sandbox.state["linger"]) == (STATUS, True)
     bare_sandbox.fault("create", "partial")
     done = powershell(bare_sandbox, elevate(register("A") + register("B")))
