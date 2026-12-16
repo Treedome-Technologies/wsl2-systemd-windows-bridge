@@ -22,7 +22,7 @@ An installer, not a service. `setup-bridge` runs once in WSL: it loads the confi
 | `install-state.json` | The install record: a JSON list of steps in the order they were taken, each its kind (`generate`, `link`, `linger`, `tasks`) and what undoing it takes (local, not in git) |
 | `tests/` | `pytest` suites that run the command as a black box on a simulated computer |
 | Windows Task Scheduler | Detects the triggers and runs the tasks (not part of the repo) |
-| Keep-alive task | "Start WSL2": runs `wsl.exe -d <distro> --exec /usr/bin/sleep infinity` as `InteractiveToken`, so WSL stays up while the user is logged on |
+| Keep-alive task | "Start WSL2": runs `wsl.exe -d <distro> --exec /usr/bin/sleep infinity 0` as `InteractiveToken`, so WSL stays up while the user is logged on |
 | Update task | "Update WSL2": at logon and wake, runs `wsl.exe --update` with highest privileges, then starts the keep-alive task |
 | Boot-hold task | "Start WSL2 At Startup": with keep-alive and the startup trigger, runs the same hold as `S4U` from boot, so WSL stays up before the first sign-in |
 | Sign-out restart task | "Restart WSL2 After Sign-out": created with the boot-hold task; on the installing user's sign-out, runs `wsl.exe --terminate <distro>`, then the same hold, as `S4U` |
@@ -35,7 +35,7 @@ Install:
 3. Record, then take, each step (REQ-056): write each generated target; `systemctl --user link` each built-in target, then each generated one; with any task, `loginctl enable-linger <user>` if linger is off (REQ-051), then create every task in one PowerShell run, elevated if the startup or update task is among them (the hold tasks exist only with the startup task; REQ-078).
 4. On any failure, run uninstall on what was recorded (REQ-057). With nothing enabled there is no step, and so no record.
 
-Uninstall: read the record and undo its steps, newest first: stop the holds and remove the tasks, newest first, and the folder if install created it and it is empty; disable linger if install enabled it; stop then disable each target; delete the generated files and the empty `generated/` folder. Each step leaves the record once it is undone or its work turns out to be gone; one that fails stays, the rest goes on, and the exit status is 1 (REQ-069 to REQ-072). The record is deleted with its last step.
+Uninstall: read the record and undo its steps, newest first: remove the tasks newest first, and the folder if install created it and it is empty; disable linger if install enabled it; stop then disable each target; delete the generated files and the empty `generated/` folder. Each step leaves the record once it is undone or its work turns out to be gone; one that fails stays, the rest goes on, and the exit status is 1 (REQ-069 to REQ-072). The record is deleted with its last step.
 
 A trigger firing:
 ```
@@ -49,7 +49,7 @@ A sign-out, with the hold tasks:
 Winlogon writes System event 7002 for the installing user
   -> "Restart WSL2 After Sign-out" stops its previous instance, if any
   -> wsl.exe --terminate <distro>   (the user's units stop; the boot-hold task's wsl.exe exits)
-  -> wsl.exe -d <distro> --exec /usr/bin/sleep infinity   (a fresh distro boot, held until the next sign-out)
+  -> wsl.exe -d <distro> --exec /usr/bin/sleep infinity 0   (a fresh distro boot, held until the next sign-out)
 ```
 
 PowerShell from WSL: the tool runs `powershell.exe -NoProfile -NonInteractive -Command <bootstrap>` and writes the script to its standard input; the bootstrap reads all of it as UTF-8 and runs it with `Invoke-Expression`. Elevated: the stdin script writes the inner script, embedded as base64, to `%TEMP%`, starts it with `Start-Process -Verb RunAs -File` (one UAC prompt), deletes it, and on failure reads the error message from a second temp file beside the first, or reports the exit status when there is none.
@@ -87,7 +87,8 @@ PowerShell from WSL: the tool runs `powershell.exe -NoProfile -NonInteractive -C
   - Out of the tool's control: whether drives and Windows programs work for services while nobody is signed in (WSL's and Windows' behavior in an `S4U` session), and the sign-out event's timing during shutdown.
   - After sign-in the boot-hold (or restart) task and the keep-alive both hold the same instance, which is harmless (REQ-022).
 - **Every other task `InteractiveToken`:** runs only while the user is logged on, in their desktop session.
-- **Keep-alive task:** a user service does not keep the WSL instance alive; something must hold a `wsl.exe` session open. `wsl.exe -d <distro> --exec /usr/bin/sleep infinity` with no time limit, and `IgnoreNew` so further starts do nothing; it attaches to a WSL instance already running.
+- **Keep-alive task:** a user service does not keep the WSL instance alive; something must hold a `wsl.exe` session open. `wsl.exe -d <distro> --exec /usr/bin/sleep infinity 0` with no time limit, and `IgnoreNew` so further starts do nothing; it attaches to a WSL instance already running.
+- **Holds ended from Linux:** stopping a hold's task from Windows leaves its `wsl.exe` running (observed: both holds outlived an uninstall that stopped their tasks first). So uninstall ends the process the hold runs, after removing the tasks, and `wsl.exe` ends with it. The process is told from any other `sleep` by its exact command line, with a `0` that adds nothing to the wait.
 - **Separate update task:** one task would stay running because of the keep-alive, so its wake trigger and the update would be skipped, and the keep-alive would run elevated. The update task (highest privileges, 1-hour limit, logon and wake) runs `wsl --update`, then `schtasks /run` on the keep-alive task, which then has no triggers of its own.
 - **Not provided:** sign-out and shutdown targets: sign-out stops the user's units (it ends WSL, or with the hold tasks restarts the distro), so `ExecStop=` covers it within the short time WSL allows; Windows can end WSL at shutdown before any `ExecStop=` runs; a Windows task would race the teardown either way; Task Scheduler has no pre-sleep trigger; schedules are systemd timers.
 - **Script on standard input:** the command line stays small however many tasks there are (Windows' limit is 32767 characters), with no quoting. `-Command -` would run stdin line by line and break multi-line constructs. Verified: a 60 KB script, here-strings, caught exceptions, non-ASCII text, and the exit code all work.
@@ -113,6 +114,7 @@ PowerShell from WSL: the tool runs `powershell.exe -NoProfile -NonInteractive -C
 | Dependency | Why | License |
 |---|---|---|
 | Python 3.11+ standard library | `tomllib`, `xml.etree.ElementTree`, `subprocess`, `logging`, `argparse` | PSF |
+| procps (`pkill`) in WSL | Ending the holds | GPL-2.0+ (part of the distro) |
 | systemd (`systemctl`, `loginctl`) in WSL | User targets and linger | LGPL-2.1+ (part of the distro) |
 | `wslpath`, `wsl.exe` | Path mapping and interop, starting commands in WSL | Part of WSL (MIT) |
 | Windows PowerShell, Task Scheduler, `conhost.exe`, `schtasks.exe` | Creating, removing and running the tasks | Part of Windows (proprietary) |
