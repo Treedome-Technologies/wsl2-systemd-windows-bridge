@@ -17,7 +17,13 @@ Run the real command, `setup-bridge install` and `setup-bridge uninstall`, as a 
 - **Task definitions.** `task_xml.py` parses the XML, event subscriptions included, and fills in Task Scheduler's defaults, so tests check meaning rather than text.
 
 ### Property-based tests
-Generated input suits two places, next to the hand-picked cases here: the validation of the text settings (REQ-037, REQ-075, REQ-076), and the escaping of values in XML and PowerShell (REQ-077, REQ-096).
+`test_properties.py` runs the same black-box command on input generated with Hypothesis, next to the hand-picked cases:
+
+- **Refusal.** A valid text with one forbidden or control character added at any position is refused with the setting's name, and nothing changes. So is any event ID that isn't a whole number from 0 to 65535.
+- **Arrival.** Valid folders, distros, Windows user names and event rules are accepted and reach the task definitions unchanged, whatever script or PowerShell and XML syntax they hold. The scripts hold exactly the expected tasks, and uninstall removes them all. Every event ID from 0 to 65535 is accepted.
+- **No crash.** Whatever the configuration file holds, install succeeds, or refuses it with an error that names the file and changes nothing.
+
+Values the requirements don't settle are in neither the valid nor the invalid input; the file's docstring lists them. A default run draws the same examples every time. `PROPERTY_SCALE=20` draws 20 times as many, new ones on every run.
 
 ### What runs in CI
 All unit, integration and property-based tests, with a gate of 100% line and branch coverage on the code. The tool runs in subprocesses from temporary copies, so coverage has to measure subprocesses, select the code by a pattern such as `*/src/*`, and map the copies back to `src/`. The harness passes `COV_*` and `COVERAGE_*` variables through. `systemd-analyze verify` runs where it is installed and can write its temporary folder; otherwise those two tests are skipped.
@@ -115,12 +121,15 @@ Tests are named `<file>::<test>` in `tests/`. A requirement with automated and m
 | REQ-035 | `test_config.py::test_update_needs_keepalive` | Integration |
 | REQ-036 | `test_config.py::test_unknown_setting` | Integration |
 | REQ-037 | `test_config.py::test_boolean_settings_take_only_booleans`, `test_config.py::test_values_that_are_no_booleans`, `test_config.py::test_text_settings_take_only_text`, `test_config.py::test_wrong_tables`, `test_config.py::test_file_that_is_not_toml`, `test_config.py::test_folder_format`, `test_config.py::test_rule_name_format`, `test_config.py::test_event_id_range` | Integration |
+| REQ-037 | `test_properties.py::test_forbidden_character_is_refused`, `test_properties.py::test_other_event_ids_are_refused`, `test_properties.py::test_any_file_is_survived`, `test_properties.py::test_any_type_is_survived`, `test_properties.py::test_extreme_values_are_refused`, `test_properties.py::test_valid_values_arrive_unchanged` | Property |
 | REQ-038 | `test_config.py::test_rule_needs_name_and_log` | Integration |
 | REQ-039 | `test_config.py::test_rule_needs_one_kind_of_filter` | Integration |
 | REQ-040 | `test_config.py::test_event_id_range`, `test_tasks.py::test_rule_subscription` | Integration |
+| REQ-040 | `test_properties.py::test_every_event_id_is_accepted`, `test_properties.py::test_other_event_ids_are_refused`, `test_properties.py::test_extreme_values_are_refused`, `test_properties.py::test_valid_values_arrive_unchanged` | Property |
 | REQ-041 | `test_config.py::test_blank_query` | Integration |
 | REQ-042 | `test_config.py::test_duplicate_rule_names` | Integration |
 | REQ-043 | `test_config.py::test_unknown_setting`, `test_config.py::test_boolean_settings_take_only_booleans`, `test_config.py::test_folder_format`, `test_config.py::test_rule_name_format`, `test_config.py::test_event_id_range`, `test_config.py::test_forbidden_characters`, `test_config.py::test_rule_needs_one_kind_of_filter`, `test_config.py::test_file_that_is_not_toml` | Integration |
+| REQ-043 | `test_properties.py::test_forbidden_character_is_refused`, `test_properties.py::test_control_character_is_refused`, `test_properties.py::test_other_event_ids_are_refused`, `test_properties.py::test_any_file_is_survived`, `test_properties.py::test_any_type_is_survived`, `test_properties.py::test_extreme_values_are_refused` | Property |
 | REQ-044 | `test_repository.py::test_example_shows_every_default` | Unit |
 | REQ-044 | `test_repository.py::test_example_installs_the_defaults` | Integration |
 
@@ -176,8 +185,11 @@ Tests are named `<file>::<test>` in `tests/`. A requirement with automated and m
 | Requirement | Test | Kind |
 |---|---|---|
 | REQ-075 | `test_config.py::test_forbidden_characters`, `test_config.py::test_rule_name_format`, `test_config.py::test_current_distro_is_checked` | Integration |
+| REQ-075 | `test_properties.py::test_forbidden_character_is_refused`, `test_properties.py::test_valid_values_arrive_unchanged` | Property |
 | REQ-076 | `test_config.py::test_control_characters`, `test_config.py::test_line_break_at_the_end` | Integration |
+| REQ-076 | `test_properties.py::test_control_character_is_refused` | Property |
 | REQ-077 | `test_tasks.py::test_rule_subscription`, `test_tasks.py::test_user_name_is_escaped` | Integration |
+| REQ-077 | `test_properties.py::test_valid_values_arrive_unchanged` | Property |
 | REQ-078 | `test_powershell.py::test_elevation` | Integration |
 | REQ-079 | `test_powershell.py::test_elevation`, `test_powershell.py::test_failed_install_asks_at_most_once_each` | Integration |
 | REQ-079 | Run install, then uninstall. Each shows exactly one UAC prompt and exits with 0. | Manual |
@@ -218,6 +230,7 @@ Tests are named `<file>::<test>` in `tests/`. A requirement with automated and m
 | REQ-095 | `test_powershell.py::test_long_scripts` | Integration |
 | REQ-095 | Install with 100 event rules, then uninstall. Both exit with 0, and in between Task Scheduler shows 100 rule tasks. | Manual |
 | REQ-096 | `test_powershell.py::test_non_ascii_text`, `test_powershell.py::test_elevated_error_is_reported`, `test_tasks.py::test_rule_subscription`, `test_tasks.py::test_user_name_is_escaped`, `test_config.py::test_task_folder`, `test_install.py::test_tool_folder_with_unusual_name` | Integration |
+| REQ-096 | `test_properties.py::test_valid_values_arrive_unchanged` | Property |
 | REQ-096 | Install with `folder = '\Größe 日本\'`. Task Scheduler shows the folder under that name, and uninstall removes it. | Manual |
 | REQ-097 | `test_install.py::test_interrupted_install_can_be_undone`, `test_install.py::test_install_killed_between_two_tasks` | Integration |
 
