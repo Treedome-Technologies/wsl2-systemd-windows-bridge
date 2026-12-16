@@ -164,7 +164,7 @@ Tests are named `<file>::<test>` in `tests/`. A requirement with automated and m
 | Requirement | Test | Kind |
 |---|---|---|
 | REQ-059 | `test_uninstall.py::test_reverses_everything`, `test_uninstall.py::test_order`, `test_uninstall.py::test_ignores_the_configuration`, `test_uninstall.py::test_works_outside_the_installing_distro_environment`, `test_uninstall.py::test_only_its_own_targets` | Integration |
-| REQ-060 | `test_uninstall.py::test_holds_are_ended`, `test_uninstall.py::test_holds_that_cannot_be_ended`, `test_uninstall.py::test_holds_outlast_a_declined_removal` | Integration |
+| REQ-060 | `test_uninstall.py::test_holds_are_ended`, `test_uninstall.py::test_no_hold_to_end`, `test_uninstall.py::test_holds_that_cannot_be_ended`, `test_uninstall.py::test_holds_outlast_a_declined_removal` | Integration |
 | REQ-060 | Restart, sign in and note `pgrep -fa 'sleep infinity 0'`. Run uninstall from a terminal: the same command then shows nothing. Sign out and in: `ls` on the mount of a Windows drive lists its files. | Manual |
 | REQ-061 | `test_uninstall.py::test_reverses_everything`, `test_install.py::test_install_killed_between_two_tasks` | Integration |
 | REQ-061 | Run uninstall after a default install. Task Scheduler shows neither the tasks nor the folder. | Manual |

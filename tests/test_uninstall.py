@@ -99,6 +99,19 @@ def test_holds_are_ended(sandbox: Sandbox) -> None:
     assert sandbox.state["holds"] == 0
 
 
+def test_no_hold_to_end(sandbox: Sandbox) -> None:
+    """test_no_hold_to_end
+
+    Without a running hold, uninstall succeeds and the log says that there was nothing to undo
+    (REQ-060, REQ-071, REQ-090).
+
+    Args:
+        sandbox (Sandbox): A fresh sandbox.
+    """
+    sandbox.install()
+    assert re.search(r"WARNING.*nothing left to undo.*pkill", sandbox.uninstall().err)
+
+
 def test_holds_that_cannot_be_ended(sandbox: Sandbox) -> None:
     """test_holds_that_cannot_be_ended
 
