@@ -50,7 +50,7 @@ Each row holds one requirement with one keyword, so it can be tested on its own.
 | REQ-004 | Session triggers SHALL fire only for the installing user's session. | `UserId` on each `SessionStateChangeTrigger` |
 | REQ-005 | When a trigger task fires, it SHALL start its target in WSL without waiting for the consumer units to finish. | `conhost.exe --headless wsl.exe -d <distro> --exec systemctl --user start --no-block windows-<trigger>.target` |
 | REQ-006 | Every start of a target SHALL start each consumer unit attached to it, including when the target was started before. | Verified: a oneshot unit runs on every start |
-| REQ-007 | A target SHALL become inactive again once the units it started no longer need it. | `StopWhenUnneeded=yes`; so each firing is a full start and stop (REQ-091) |
+| REQ-007 | A target SHALL become inactive again once the units it started no longer need it. | `StopWhenUnneeded=yes`; so each firing is a full start and stop (REQ-092) |
 | REQ-008 | The startup task SHALL fire at boot, before any user signs in. | `BootTrigger` with logon type `S4U` ("run whether user is logged on or not"). With Windows' Fast Startup on, a power-on after "Shut down" may not count as a boot to Task Scheduler; a restart does |
 | REQ-009 | Every task except the startup, boot-hold and sign-out restart tasks SHALL run only while the installing user is logged on, in that user's desktop session. | Logon type `InteractiveToken`; those three use `S4U` |
 | REQ-010 | When a trigger or rule task fires while its previous run is still going, the new run SHALL be queued, not dropped. | `MultipleInstancesPolicy=Queue`; e.g. a quick lock and unlock |
@@ -113,18 +113,18 @@ Each row holds one requirement with one keyword, so it can be tested on its own.
 |---|---|---|
 | REQ-044 | Install SHALL refuse to run while an install record exists. | `install-state.json`; uninstall first |
 | REQ-045 | Install SHALL load and validate the whole configuration before changing anything. | |
-| REQ-046 | Install SHALL determine the distro it runs in and validate it before creating any task. | `WSL_DISTRO_NAME` (REQ-075). Shells of systemd services, such as tmux run as one, don't have it, so the error says to use a normal WSL terminal. Every task passes `-d <distro>`, so all tasks target the distro install links the targets into; `wsl.exe --terminate` needs a name anyway |
-| REQ-047 | When it creates any task, install SHALL read the installing user's name and SID from Windows. | `[System.Security.Principal.WindowsIdentity]::GetCurrent()`: `.Name` and `.User.Value`; kept only in the task definitions (REQ-086) |
+| REQ-046 | Install SHALL determine the distro it runs in and validate it before creating any task. | `WSL_DISTRO_NAME` (REQ-076). Shells of systemd services, such as tmux run as one, don't have it, so the error says to use a normal WSL terminal. Every task passes `-d <distro>`, so all tasks target the distro install links the targets into; `wsl.exe --terminate` needs a name anyway |
+| REQ-047 | When it creates any task, install SHALL read the installing user's name and SID from Windows. | `[System.Security.Principal.WindowsIdentity]::GetCurrent()`: `.Name` and `.User.Value`; kept only in the task definitions (REQ-087) |
 | REQ-048 | Before changing anything, install SHALL refuse when any task it would create already exists in the task folder, and SHALL NOT replace it. | Probed with the COM `Schedule.Service` API; the error names the first task found |
 | REQ-049 | Install SHALL link each enabled built-in trigger's target and each generated target into the owner's systemd user manager. | `systemctl --user link` |
 | REQ-050 | Install SHALL turn on linger for the WSL user when it is off. | `loginctl enable-linger <user>`; the user is named because a WSL shell is in no logind session, where `loginctl` fails without one |
 | REQ-051 | Install SHALL NOT turn on linger when it creates no tasks. | Nothing enabled (REQ-055) |
 | REQ-052 | Install SHALL create every task in the task folder. | |
-| REQ-053 | Install SHALL create the task folder when it doesn't exist. | Recorded, so uninstall removes only a folder install created (REQ-062) |
+| REQ-053 | Install SHALL create the task folder when it doesn't exist. | Recorded, so uninstall removes only a folder install created (REQ-063) |
 | REQ-054 | Install SHALL create the tasks only after every systemd change. | Task Scheduler calls this registering. Order: generated target files, links (built-in targets, then generated ones), linger, tasks; so undoing unlinks every target before deleting a file, and the UAC prompt comes last |
 | REQ-055 | Install SHALL NOT call Windows when no built-in trigger, event rule or keep-alive task is enabled. | |
-| REQ-056 | Install SHALL record each step in the install record before taking it. | Linked targets, generated files, whether it turned linger on, and the tasks (folder, names, whether elevated, whether it created the folder) |
-| REQ-057 | When any install step fails, install SHALL undo every recorded step. | Rollback runs uninstall (REQ-059 to REQ-073) |
+| REQ-056 | Install SHALL record each step in the install record before taking it. | Linked targets, generated files, whether it turned linger on, and the tasks (folder, names, the install's ID, whether elevated, whether it created the folder) |
+| REQ-057 | When any install step fails, install SHALL undo every recorded step. | Rollback runs uninstall (REQ-059 to REQ-074) |
 | REQ-058 | When any install step fails, install SHALL exit with a failure status. | Exit status 1 |
 
 ### 2.6 Uninstall
@@ -134,20 +134,21 @@ Each row holds one requirement with one keyword, so it can be tested on its own.
 |---|---|---|
 | REQ-059 | Uninstall SHALL reverse exactly the steps in the install record, newest first, whatever the configuration now says. | Order: tasks, linger, targets, generated files |
 | REQ-060 | Uninstall SHALL end every running hold. | After removing the tasks: `pkill --euid <uid> --exact --full '/usr/bin/sleep infinity 0'`; `wsl.exe` ends with the process it runs. Windows doesn't end a running task when it is removed, and stopping a hold's task leaves its `wsl.exe` running (observed). A hold left behind would keep the distro running through the next sign-out with nothing to restart it, which breaks the Windows drives and interop (REQ-020) |
-| REQ-061 | Uninstall SHALL remove every task the install record lists. | Task Scheduler calls this unregistering |
-| REQ-062 | Uninstall SHALL remove the task folder only when install created it and it holds no tasks or folders. | |
-| REQ-063 | Uninstall SHALL turn linger off only when install turned it on. | |
-| REQ-064 | When turning linger off fails, uninstall SHOULD tell the owner the command that turns it off. | `loginctl disable-linger <user>` |
-| REQ-065 | Uninstall SHALL stop each recorded target before unlinking it. | `systemctl --user stop`, then `disable`; disabling an active unit can leave it failed |
-| REQ-066 | Uninstall SHALL unlink each recorded target. | `systemctl --user disable` removes the link `link` made, also when the file is gone |
-| REQ-067 | Uninstall SHALL delete each generated target file. | `generated/windows-event-<name>.target` |
-| REQ-068 | Uninstall SHALL remove the folder of generated targets inside the tool folder once it is empty. | `generated/`, inside the tool folder; not the task folder on Windows (REQ-062) |
-| REQ-069 | When a step fails, uninstall SHALL carry on with every remaining step. | A step whose work is already gone isn't a failure (REQ-071) |
-| REQ-070 | Uninstall SHALL tell the owner each step that failed, as it happens, with the reason. | Logged as an error with the command and its error output (REQ-089) |
-| REQ-071 | Uninstall SHALL delete the install record once every recorded step is undone. | A step whose work is already gone counts as undone |
-| REQ-072 | When any recorded step can't be undone, uninstall SHALL keep that step in the install record, so a later uninstall can finish it. | e.g. the UAC prompt declined: the tasks stay recorded |
-| REQ-073 | Without an install record, uninstall SHALL change nothing and say there is nothing to uninstall. | Exit status 0 |
-| REQ-074 | With an unreadable install record, uninstall SHALL change nothing and exit with a failure status. | Exit status 1. Also a record that doesn't have the shape install writes |
+| REQ-061 | Uninstall SHALL remove every task the recorded install created. | Task Scheduler calls this unregistering |
+| REQ-062 | Uninstall SHALL NOT remove a task that the recorded install didn't create. | e.g. one another Windows account's install created in the same folder, when the check before install (REQ-048) couldn't see it. Install makes up an ID, records it and writes it into each task's `Source`; uninstall, and so the undoing of a failed install, removes only tasks that carry it, and logs a warning for each one it leaves |
+| REQ-063 | Uninstall SHALL remove the task folder only when install created it and it holds no tasks or folders. | |
+| REQ-064 | Uninstall SHALL turn linger off only when install turned it on. | |
+| REQ-065 | When turning linger off fails, uninstall SHOULD tell the owner the command that turns it off. | `loginctl disable-linger <user>` |
+| REQ-066 | Uninstall SHALL stop each recorded target before unlinking it. | `systemctl --user stop`, then `disable`; disabling an active unit can leave it failed |
+| REQ-067 | Uninstall SHALL unlink each recorded target. | `systemctl --user disable` removes the link `link` made, also when the file is gone |
+| REQ-068 | Uninstall SHALL delete each generated target file. | `generated/windows-event-<name>.target` |
+| REQ-069 | Uninstall SHALL remove the folder of generated targets inside the tool folder once it is empty. | `generated/`, inside the tool folder; not the task folder on Windows (REQ-063) |
+| REQ-070 | When a step fails, uninstall SHALL carry on with every remaining step. | A step whose work is already gone isn't a failure (REQ-072) |
+| REQ-071 | Uninstall SHALL tell the owner each step that failed, as it happens, with the reason. | Logged as an error with the command and its error output (REQ-090) |
+| REQ-072 | Uninstall SHALL delete the install record once every recorded step is undone. | A step whose work is already gone counts as undone |
+| REQ-073 | When any recorded step can't be undone, uninstall SHALL keep that step in the install record, so a later uninstall can finish it. | e.g. the UAC prompt declined: the tasks stay recorded |
+| REQ-074 | Without an install record, uninstall SHALL change nothing and say there is nothing to uninstall. | Exit status 0 |
+| REQ-075 | With an unreadable install record, uninstall SHALL change nothing and exit with a failure status. | Exit status 1. Also a record that doesn't have the shape install writes |
 
 ## 3. Non-functional requirements
 Every subsection below is always present. One with nothing to require says "None." and why.
@@ -155,41 +156,41 @@ Every subsection below is always present. One with nothing to require says "None
 ### 3.1 Security
 | ID | Requirement | Notes |
 |---|---|---|
-| REQ-075 | The tool SHALL reject a task folder, distro, rule name, event log or event source holding any character that could end a quoted PowerShell string, a task argument or XML markup. | Values land in single-quoted PowerShell strings, task arguments and XML. Folder and log: no `\` inside, `'`, `"`, `<`, `>`, `&`. Folder also: no `/`, which Windows could read as a nested folder, and no `*`, `?`, `[`, `]` or backtick, which PowerShell could read as wildcards and so remove another folder's tasks. Source: no `'`, `"`, `<`, `>`, `&`. Distro: ASCII letters, digits, `.`, `_`, `-`, starting with a letter or digit, so that `wsl.exe` can't read it as an option. Rule name: lowercase ASCII letters, digits, `-`, starting with a letter or digit. Curly quotes (`‘`, `’`, `‚`, `‛`, `“`, `”`, `„`) are refused in all of them: PowerShell reads them as plain quotes |
-| REQ-076 | The tool SHALL reject a line break, any other control character and any character XML can't hold in every text setting, the query included. | Line breaks include the Unicode line and paragraph separators (U+2028, U+2029); XML 1.0 can't hold U+FFFE and U+FFFF. A query line starting with `'@` would end the PowerShell here-string that carries the task XML |
-| REQ-077 | The tool SHALL escape every value it places in a task definition or event subscription as XML. | Built with `xml.etree.ElementTree` |
-| REQ-078 | Install and uninstall SHALL request elevation only when the startup task, the boot-hold task, the sign-out restart task or the update task is among the tasks. | Only an administrator can create an `S4U` or highest-privilege task; the boot-hold and sign-out restart tasks exist only with the startup task, so they add no prompt |
-| REQ-079 | Creating the tasks, and removing them, SHALL each request elevation at most once. | One UAC prompt per PowerShell run |
-| REQ-080 | Every task except the update task SHALL run with the user's normal privileges. | `RunLevel=LeastPrivilege`, the startup, boot-hold and sign-out restart tasks included |
-| REQ-081 | The update task SHALL run with highest privileges. | `RunLevel=HighestAvailable`; needed by `wsl --update` |
-| REQ-082 | The tool SHALL NOT store a password or any other credential. | The startup, boot-hold and sign-out restart tasks use `S4U`; the rest `InteractiveToken` |
-| REQ-083 | The tool SHALL delete the script it hands to an elevated run once that run ends. | `%TEMP%\wsl2-systemd-windows-bridge-install.ps1`; the error file `...install.log` is deleted after it is read |
-| REQ-084 | Nothing in version control SHALL name a user, a tool folder location or a drive mount. | The Windows user and SID are read at install; `powershell.exe` is found with `wslpath`; tasks name `wsl.exe`, `conhost.exe` and `schtasks.exe` bare |
+| REQ-076 | The tool SHALL reject a task folder, distro, rule name, event log or event source holding any character that could end a quoted PowerShell string, a task argument or XML markup. | Values land in single-quoted PowerShell strings, task arguments and XML. Folder and log: no `\` inside, `'`, `"`, `<`, `>`, `&`. Folder also: no `/`, which Windows could read as a nested folder, and no `*`, `?`, `[`, `]` or backtick, which PowerShell could read as wildcards and so remove another folder's tasks. Source: no `'`, `"`, `<`, `>`, `&`. Distro: ASCII letters, digits, `.`, `_`, `-`, starting with a letter or digit, so that `wsl.exe` can't read it as an option. Rule name: lowercase ASCII letters, digits, `-`, starting with a letter or digit. Curly quotes (`‘`, `’`, `‚`, `‛`, `“`, `”`, `„`) are refused in all of them: PowerShell reads them as plain quotes |
+| REQ-077 | The tool SHALL reject a line break, any other control character and any character XML can't hold in every text setting, the query included. | Line breaks include the Unicode line and paragraph separators (U+2028, U+2029); XML 1.0 can't hold U+FFFE and U+FFFF. A query line starting with `'@` would end the PowerShell here-string that carries the task XML |
+| REQ-078 | The tool SHALL escape every value it places in a task definition or event subscription as XML. | Built with `xml.etree.ElementTree` |
+| REQ-079 | Install and uninstall SHALL request elevation only when the startup task, the boot-hold task, the sign-out restart task or the update task is among the tasks. | Only an administrator can create an `S4U` or highest-privilege task; the boot-hold and sign-out restart tasks exist only with the startup task, so they add no prompt |
+| REQ-080 | Creating the tasks, and removing them, SHALL each request elevation at most once. | One UAC prompt per PowerShell run |
+| REQ-081 | Every task except the update task SHALL run with the user's normal privileges. | `RunLevel=LeastPrivilege`, the startup, boot-hold and sign-out restart tasks included |
+| REQ-082 | The update task SHALL run with highest privileges. | `RunLevel=HighestAvailable`; needed by `wsl --update` |
+| REQ-083 | The tool SHALL NOT store a password or any other credential. | The startup, boot-hold and sign-out restart tasks use `S4U`; the rest `InteractiveToken` |
+| REQ-084 | The tool SHALL delete the script it hands to an elevated run once that run ends. | `%TEMP%\wsl2-systemd-windows-bridge-install.ps1`; the file with its output, `...install.log`, is deleted after it is read |
+| REQ-085 | Nothing in version control SHALL name a user, a tool folder location or a drive mount. | The Windows user and SID are read at install; `powershell.exe` is found with `wslpath`; tasks name `wsl.exe`, `conhost.exe` and `schtasks.exe` bare |
 
 ### 3.2 Privacy
 | ID | Requirement | Notes |
 |---|---|---|
-| REQ-085 | Apart from the WSL update, the tool and its tasks SHALL NOT use the network. | `wsl --update` downloads from Microsoft |
-| REQ-086 | The tool SHALL keep the installing user's name and SID only in the task definitions on Windows. | Not in the install record or any file in the tool folder |
-| REQ-087 | Local files that hold the owner's choices or install state SHALL be excluded from version control. | `.gitignore`: `config.toml`, `install-state.json`, `generated/` |
+| REQ-086 | Apart from the WSL update, the tool and its tasks SHALL NOT use the network. | `wsl --update` downloads from Microsoft |
+| REQ-087 | The tool SHALL keep the installing user's name and SID only in the task definitions on Windows. | Not in the install record or any file in the tool folder |
+| REQ-088 | Local files that hold the owner's choices or install state SHALL be excluded from version control. | `.gitignore`: `config.toml`, `install-state.json`, `generated/` |
 
 ### 3.3 Logging
 | ID | Requirement | Notes |
 |---|---|---|
-| REQ-088 | Install and uninstall SHALL log each command that succeeds. | Python `logging` at INFO to standard error: `Ran <command>` |
-| REQ-089 | Install and uninstall SHALL log each command that fails with its exit status and error output. | As an error when its step fails, including every failed uninstall step (REQ-070); a warning when the failure doesn't fail a step |
-| REQ-090 | The log SHALL name a PowerShell run by what it does. | e.g. "create the Windows tasks (elevated)", rather than the script's text |
-| REQ-091 | Each firing of a trigger SHALL add one entry to the owner's systemd journal saying its target was reached. | "Reached target", followed by "Stopped target" (REQ-007). README → Logs. The Windows side is in each task's Task Scheduler history |
+| REQ-089 | Install and uninstall SHALL log each command that succeeds. | Python `logging` at INFO to standard error: `Ran <command>` |
+| REQ-090 | Install and uninstall SHALL log each command that fails with its exit status and error output. | As an error when its step fails, including every failed uninstall step (REQ-071); a warning when the failure doesn't fail a step |
+| REQ-091 | The log SHALL name a PowerShell run by what it does. | e.g. "create the Windows tasks (elevated)", rather than the script's text |
+| REQ-092 | Each firing of a trigger SHALL add one entry to the owner's systemd journal saying its target was reached. | "Reached target", followed by "Stopped target" (REQ-007). README → Logs. The Windows side is in each task's Task Scheduler history |
 
 ### 3.4 Reliability
 | ID | Requirement | Notes |
 |---|---|---|
-| REQ-092 | A PowerShell run SHALL stop at its first error. | `$ErrorActionPreference = 'Stop'` |
-| REQ-093 | A PowerShell run SHALL report success or failure through its exit status. | Every script ends with `exit 0`, since an exception the script catches itself still makes `powershell.exe` exit 1 |
-| REQ-094 | An elevated PowerShell run that fails SHALL report its error text back to the tool. | Through a second temp file; without one, because the script never started, its exit status |
-| REQ-095 | The tool SHALL pass PowerShell scripts of any length without reaching Windows' command-line limit. | Scripts go on standard input to a fixed bootstrap command; limit 32767 characters |
-| REQ-096 | The tool SHALL pass non-ASCII text to PowerShell unchanged. | UTF-8 both ways |
-| REQ-097 | An interrupted install SHALL be undoable by uninstall. | REQ-056 |
+| REQ-093 | A PowerShell run SHALL stop at its first error. | `$ErrorActionPreference = 'Stop'` |
+| REQ-094 | A PowerShell run SHALL report success or failure through its exit status. | Every script ends with `exit 0`, since an exception the script catches itself still makes `powershell.exe` exit 1 |
+| REQ-095 | An elevated PowerShell run that fails SHALL report its error text back to the tool. | Through a second temp file; without one, because the script never started, its exit status |
+| REQ-096 | The tool SHALL pass PowerShell scripts of any length without reaching Windows' command-line limit. | Scripts go on standard input to a fixed bootstrap command; limit 32767 characters |
+| REQ-097 | The tool SHALL pass non-ASCII text to PowerShell unchanged. | UTF-8 both ways |
+| REQ-098 | An interrupted install SHALL be undoable by uninstall. | REQ-056 |
 
 ### 3.5 Performance
 None. Trigger tasks hand off to systemd without waiting (REQ-005), and no listener process runs: Task Scheduler does the watching.
@@ -197,18 +198,18 @@ None. Trigger tasks hand off to systemd without waiting (REQ-005), and no listen
 ### 3.6 Compatibility
 | ID | Requirement | Notes |
 |---|---|---|
-| REQ-098 | The tool SHALL run on WSL2 with systemd as init and Windows interop on. | `[boot] systemd=true` in `/etc/wsl.conf`; interop is the default. WSL1 is out of scope |
-| REQ-099 | The tool SHALL run with the Python standard library only. | `tomllib` needs Python 3.11 or later |
-| REQ-100 | The tool SHALL find Windows PowerShell through the distro's own drive mount root. | `wslpath -u` on PowerShell's standard Windows path |
-| REQ-101 | Every shipped and generated target SHALL pass systemd's unit verification. | `systemd-analyze verify`; the test skips when it is absent |
+| REQ-099 | The tool SHALL run on WSL2 with systemd as init and Windows interop on. | `[boot] systemd=true` in `/etc/wsl.conf`; interop is the default. WSL1 is out of scope |
+| REQ-100 | The tool SHALL run with the Python standard library only. | `tomllib` needs Python 3.11 or later |
+| REQ-101 | The tool SHALL find Windows PowerShell through the distro's own drive mount root. | `wslpath -u` on PowerShell's standard Windows path |
+| REQ-102 | Every shipped and generated target SHALL pass systemd's unit verification. | `systemd-analyze verify`; the test skips when it is absent |
 
 ### 3.7 Operations
 | ID | Requirement | Notes |
 |---|---|---|
-| REQ-102 | The command line SHALL offer exactly two actions: install and uninstall. | `./setup-bridge install`, `./setup-bridge uninstall` |
-| REQ-103 | Run with no action, the tool SHALL print its usage. | |
-| REQ-104 | Run with no action, the tool SHALL exit with a failure status. | Exit status 1 |
-| REQ-105 | Install SHALL exit with a success status when every step succeeds. | Exit status 0; failure is 1 |
-| REQ-106 | Uninstall SHALL exit with a success status when every recorded step is undone. | Exit status 0 |
-| REQ-107 | Uninstall SHALL exit with a failure status when any recorded step can't be undone. | Exit status 1; REQ-072 |
-| REQ-108 | The user documentation SHALL state that the installed targets depend on the tool folder staying in place. | `systemctl --user link` links the tool folder's own files; move or delete it only after uninstall |
+| REQ-103 | The command line SHALL offer exactly two actions: install and uninstall. | `./setup-bridge install`, `./setup-bridge uninstall` |
+| REQ-104 | Run with no action, the tool SHALL print its usage. | |
+| REQ-105 | Run with no action, the tool SHALL exit with a failure status. | Exit status 1 |
+| REQ-106 | Install SHALL exit with a success status when every step succeeds. | Exit status 0; failure is 1 |
+| REQ-107 | Uninstall SHALL exit with a success status when every recorded step is undone. | Exit status 0 |
+| REQ-108 | Uninstall SHALL exit with a failure status when any recorded step can't be undone. | Exit status 1; REQ-073 |
+| REQ-109 | The user documentation SHALL state that the installed targets depend on the tool folder staying in place. | `systemctl --user link` links the tool folder's own files; move or delete it only after uninstall |
