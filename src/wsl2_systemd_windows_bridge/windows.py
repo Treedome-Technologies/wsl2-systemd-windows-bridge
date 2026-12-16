@@ -172,13 +172,6 @@ def remove_tasks(folder: str, names: list[str], *, elevated: bool, created_folde
         "-Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }"
         for name in reversed(names)
     ]
-    if set("[]`") & set(folder):
-        # The parameters above read these characters as wildcards, which don't match the folder.
-        quoted = ", ".join(f"'{name}'" for name in names)
-        lines.append(
-            f"Get-ScheduledTask | Where-Object {{ $_.TaskPath -eq '{folder}' -and "
-            f"$_.TaskName -in {quoted} }} | Unregister-ScheduledTask -Confirm:$false"
-        )
     if created_folder:
         name = folder.strip("\\")
         lines.append(

@@ -47,10 +47,10 @@ class Format(NamedTuple):
 CONTROLS = r"\x00-\x1f\x7f-\x9f\u2028\u2029\ufffe\uffff"
 UNSAFE = CONTROLS + r"'\"<>&\u2018-\u201e"
 UNSAFE_NAMES = "quotes, <, >, &, control characters or spaces at the ends"
-# Windows allows no * or ? in a folder name, and removing a task would read them as wildcards.
+# Removing a task could read *, ?, [, ] and ` as wildcards and match another folder.
 FOLDER = Format(
-    re.compile(rf"\\(?:(?!\s)[^\\*?{UNSAFE}]+(?<!\s)\\)?"),
-    rf"'\' or one folder like '\Custom\', its name without \, *, ?, {UNSAFE_NAMES}",
+    re.compile(rf"\\(?:(?!\s)[^\\*?\[\]`{UNSAFE}]+(?<!\s)\\)?"),
+    rf"'\' or one folder like '\Custom\', its name without \, *, ?, [, ], `, {UNSAFE_NAMES}",
 )
 DISTRO = Format(
     re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*"),
