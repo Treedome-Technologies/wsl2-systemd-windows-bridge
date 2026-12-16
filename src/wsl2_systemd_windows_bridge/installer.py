@@ -115,10 +115,12 @@ def take_steps(config: settings.Settings, tasks: list[Task], folder_exists: bool
         run(["systemctl", "--user", "link", str(target)])
     if not tasks:
         return
-    linger = run(["loginctl", "show-user", getpass.getuser(), "--property=Linger", "--value"])
+    # loginctl only finds the user by itself in a logind session, which a WSL shell isn't in.
+    user = getpass.getuser()
+    linger = run(["loginctl", "show-user", user, "--property=Linger", "--value"])
     if linger.strip() != "yes":
         record("linger", None)
-        run(["loginctl", "enable-linger"])
+        run(["loginctl", "enable-linger", user])
     elevated = any(task.needs_admin for task in tasks)
     removal = {
         "folder": config.folder,
@@ -191,10 +193,11 @@ def undo_linger(_: None) -> None:
     Args:
         _ (None): Not used.
     """
+    command = ["loginctl", "disable-linger", getpass.getuser()]
     try:
-        run(["loginctl", "disable-linger"])
+        run(command)
     except BridgeError:
-        log.warning("Linger is still on; to turn it off, run: loginctl disable-linger")
+        log.warning("Linger is still on; to turn it off, run: %s", " ".join(command))
         raise
 
 
