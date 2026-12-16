@@ -1,37 +1,59 @@
-# Optional: copy to config.toml to change anything. Every setting below shows
-# its default; anything left out keeps that default, and without a config.toml
-# everything is enabled. After changing config.toml, run
-# `setup-bridge.py uninstall` then `setup-bridge.py install`.
+# Optional. Copy this file to config.toml to change anything. Every setting below is at its default,
+# and a setting you leave out keeps its default. To apply a change, run `./setup-bridge uninstall`,
+# then `./setup-bridge install`.
 
-# Windows triggers. Each enabled trigger gets a Windows task that starts
-# windows-<trigger>.target in WSL; a disabled one gets neither.
+# Windows triggers. Each one that is on gets a Windows task that starts windows-<trigger>.target in
+# WSL. One that is off gets neither.
 [triggers]
-startup = true             # Windows started, before anyone signs in (one UAC prompt at install/uninstall)
-logon = true               # you sign in to Windows
-lock = true                # workstation locked
-unlock = true              # workstation unlocked
-connect-local = true       # session connected at the console (e.g. switching back to your user)
-disconnect-local = true    # session disconnected from the console
-connect-remote = true      # Remote Desktop connected
-disconnect-remote = true   # Remote Desktop disconnected
-idle = true                # the computer became idle (Task Scheduler's own idle detection)
-resume = true              # woke from sleep
+startup = true            # Windows started, before anyone signs in (needs an administrator)
+logon = true              # you signed in
+lock = true               # you locked the session
+unlock = true             # you unlocked the session
+connect-local = true      # your session was connected at the computer itself
+disconnect-local = true   # your session was disconnected at the computer itself
+connect-remote = true     # your session was connected over Remote Desktop
+disconnect-remote = true  # your session was disconnected from Remote Desktop
+idle = true               # the computer became idle, as Task Scheduler sees it
+resume = true             # the computer woke from sleep
 
-# Task Scheduler folder for every task, and the tasks that keep WSL running.
 [tasks]
-folder = '\wsl2-systemd-windows-bridge\'  # '\' for the root, or one level like '\Custom\'
-# distro = "Ubuntu"                         # default: your default WSL distro
-keepalive = true                          # "Start WSL2" task: start WSL at logon and on wake and keep it running
-update = true                             # "Update WSL2" task: run `wsl --update` (elevated) first; one UAC prompt at install/uninstall
+# The Task Scheduler folder for every task: '\' for the root, or one folder like '\Custom\'.
+folder = '\wsl2-systemd-windows-bridge\'
+# Keep WSL running from sign-in. With the startup trigger also from boot and while you are signed
+# out, which restarts the distro at each sign-out.
+keepalive = true
+# Update WSL at sign-in and on wake (needs an administrator). Needs keepalive. An update can end
+# open WSL sessions and services.
+update = true
 
-# Custom event-log triggers, like Task Scheduler's "On an event". Each rule
-# gets a task and windows-event-<name>.target. Give a source and/or id, or an
-# XPath query (as in Task Scheduler's custom event filter).
+# Whether a task runs on battery. One that is off doesn't start on battery, and Windows ends it when
+# the computer switches to battery.
+[on_battery]
+startup = true
+logon = true
+lock = true
+unlock = true
+connect-local = true
+disconnect-local = true
+connect-remote = true
+disconnect-remote = true
+idle = true
+resume = true
+# With one of these two off, WSL and your services may stop on battery.
+keepalive = true  # the task that keeps WSL running while you are signed in
+hold = true       # the two tasks that keep it running from boot and after a sign-out
+update = true     # the task that updates WSL
+
+# Your own triggers on entries in a Windows event log, like Task Scheduler's "On an event". Each one
+# gets a task and windows-event-<name>.target. There are none by default. Give each a name, a log,
+# and either a query (an XPath filter, as in Task Scheduler) or a source, an event ID or both.
 #
 # [[event_rule]]
-# name = "powershell-started"   # lowercase letters, digits, and hyphens
+# name = "powershell-started"  # lowercase letters, digits and hyphens
 # log = "Windows PowerShell"
+# source = "PowerShell"
 # id = 400
+# on_battery = true
 #
 # [[event_rule]]
 # name = "app-errors"

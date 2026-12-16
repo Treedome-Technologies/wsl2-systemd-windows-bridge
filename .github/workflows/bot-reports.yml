@@ -1,0 +1,20 @@
+# Bot reports: the Treedome bots' scripted reports on pull requests, after ci finishes.
+name: bot-reports
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  report:
+    if: github.event.workflow_run.event == 'pull_request'
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      pull-requests: read
+    uses: Treedome-Technologies/.github/.github/workflows/bot-reports-shared.yml@main
+    secrets: inherit

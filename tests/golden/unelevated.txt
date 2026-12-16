@@ -1,0 +1,105 @@
+######## identity
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$user = [Security.Principal.WindowsIdentity]::GetCurrent()
+$user.Name
+$user.User.Value
+exit 0
+
+######## probe
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$service = New-Object -ComObject Schedule.Service
+$service.Connect()
+try { $folder = $service.GetFolder('\') } catch [UnauthorizedAccessException] { throw } catch { 'no-folder'; exit 0 }
+try { $null = $folder.GetTask('On Lock'); 'exists:On Lock' } catch [UnauthorizedAccessException] { throw } catch { }
+try { $null = $folder.GetTask('Start WSL2'); 'exists:Start WSL2' } catch [UnauthorizedAccessException] { throw } catch { }
+exit 0
+
+######## create
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+Register-ScheduledTask -TaskPath '\' -TaskName 'On Lock' -Xml @'
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+<RegistrationInfo>
+<Source>wsl2-systemd-windows-bridge <install ID></Source>
+<Description>Starts windows-lock.target in WSL (wsl2-systemd-windows-bridge)</Description>
+</RegistrationInfo>
+<Triggers>
+<SessionStateChangeTrigger>
+<UserId>EXAMPLE\user</UserId>
+<StateChange>SessionLock</StateChange>
+</SessionStateChangeTrigger>
+</Triggers>
+<Principals>
+<Principal id="Author">
+<UserId>EXAMPLE\user</UserId>
+<LogonType>InteractiveToken</LogonType>
+<RunLevel>LeastPrivilege</RunLevel>
+</Principal>
+</Principals>
+<Settings>
+<IdleSettings>
+<StopOnIdleEnd>false</StopOnIdleEnd>
+<RestartOnIdle>false</RestartOnIdle>
+</IdleSettings>
+<MultipleInstancesPolicy>Queue</MultipleInstancesPolicy>
+<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+<ExecutionTimeLimit>PT5M</ExecutionTimeLimit>
+</Settings>
+<Actions Context="Author">
+<Exec>
+<Command>conhost.exe</Command>
+<Arguments>--headless wsl.exe -d Example-Distro --exec systemctl --user start --no-block windows-lock.target</Arguments>
+</Exec>
+</Actions>
+</Task>
+'@ | Out-Null
+Register-ScheduledTask -TaskPath '\' -TaskName 'Start WSL2' -Xml @'
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+<RegistrationInfo>
+<Source>wsl2-systemd-windows-bridge <install ID></Source>
+<Description>Starts WSL and keeps it running while you are signed in (wsl2-systemd-windows-bridge)</Description>
+</RegistrationInfo>
+<Triggers>
+<LogonTrigger>
+<UserId>EXAMPLE\user</UserId>
+</LogonTrigger>
+<EventTrigger>
+<Subscription>&lt;QueryList&gt;&lt;Query Id="0" Path="System"&gt;&lt;Select Path="System"&gt;*[System[Provider[@Name='Microsoft-Windows-Power-Troubleshooter'] and EventID=1]]&lt;/Select&gt;&lt;/Query&gt;&lt;/QueryList&gt;</Subscription>
+</EventTrigger>
+</Triggers>
+<Principals>
+<Principal id="Author">
+<UserId>EXAMPLE\user</UserId>
+<LogonType>InteractiveToken</LogonType>
+<RunLevel>LeastPrivilege</RunLevel>
+</Principal>
+</Principals>
+<Settings>
+<IdleSettings>
+<StopOnIdleEnd>false</StopOnIdleEnd>
+<RestartOnIdle>false</RestartOnIdle>
+</IdleSettings>
+<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+</Settings>
+<Actions Context="Author">
+<Exec>
+<Command>conhost.exe</Command>
+<Arguments>--headless wsl.exe -d Example-Distro --exec /usr/bin/sleep infinity 0</Arguments>
+</Exec>
+</Actions>
+</Task>
+'@ | Out-Null
+exit 0
+
+######## remove
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+try { $task = Get-ScheduledTask -TaskPath '\' -TaskName 'Start WSL2'; if ($task.Source -eq 'wsl2-systemd-windows-bridge <install ID>') { $task | Unregister-ScheduledTask -Confirm:$false } else { 'kept:Start WSL2' } } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { $task = Get-ScheduledTask -TaskPath '\' -TaskName 'On Lock'; if ($task.Source -eq 'wsl2-systemd-windows-bridge <install ID>') { $task | Unregister-ScheduledTask -Confirm:$false } else { 'kept:On Lock' } } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+exit 0
