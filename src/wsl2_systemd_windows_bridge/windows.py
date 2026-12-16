@@ -26,29 +26,36 @@ BOOTSTRAP = (
 PREAMBLE = "$ErrorActionPreference = 'Stop'\n$ProgressPreference = 'SilentlyContinue'\n"
 # An exception that a script catches itself still makes PowerShell exit with 1.
 SUCCESS = "\nexit 0\n"
-ERROR_FILE = "wsl2-systemd-windows-bridge-install.log"
+OUTPUT_FILE = "wsl2-systemd-windows-bridge-install.log"
 # An elevated process can't read this one's standard input or write to its output, so the script
-# and the error text go through files. Windows PowerShell needs the byte order mark to read UTF-8.
+# and its output, or its error, go through files. Windows PowerShell needs the byte order mark to
+# read UTF-8.
 ELEVATED = """\
 $script = Join-Path $env:TEMP 'wsl2-systemd-windows-bridge-install.ps1'
-$errors = Join-Path $env:TEMP '{error_file}'
+$output = Join-Path $env:TEMP '{output_file}'
 $text = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{encoded}'))
 try {{
 [IO.File]::WriteAllText($script, $text, [Text.UTF8Encoding]::new($true))
 $options = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $script + '"'
 $run = Start-Process powershell.exe $options -Verb RunAs -Wait -PassThru -WindowStyle Hidden
 }} finally {{ Remove-Item -LiteralPath $script -ErrorAction SilentlyContinue }}
-if ($run.ExitCode) {{
-if (Test-Path -LiteralPath $errors) {{
-Get-Content -LiteralPath $errors -Encoding UTF8
-Remove-Item -LiteralPath $errors
-}} else {{ "the elevated PowerShell exited with $($run.ExitCode) and gave no reason" }}
-exit 1
-}}"""
-# The error file goes next to the script: an administrator's account may have another %TEMP%.
-REPORT_ERROR = f"""\
+if (Test-Path -LiteralPath $output) {{
+Get-Content -LiteralPath $output -Encoding UTF8
+Remove-Item -LiteralPath $output
+}} elseif ($run.ExitCode) {{
+"the elevated PowerShell exited with $($run.ExitCode) and gave no reason"
+}}
+if ($run.ExitCode) {{ exit 1 }}"""
+# The output file goes next to the script: an administrator's account may have another %TEMP%.
+REPORTING = f"""\
+$output = Join-Path $PSScriptRoot '{OUTPUT_FILE}'
+try {{
+$report = & {{
+{{script}}
+}}
+$report | Set-Content -LiteralPath $output -Encoding UTF8
 }} catch {{
-"$_" | Set-Content -LiteralPath (Join-Path $PSScriptRoot '{ERROR_FILE}') -Encoding UTF8
+"$_" | Set-Content -LiteralPath $output -Encoding UTF8
 exit 1
 }}"""
 CONNECT = "$service = New-Object -ComObject Schedule.Service\n$service.Connect()\n"
@@ -81,12 +88,12 @@ def run_script(script: str, purpose: str, *, elevated: bool = False) -> str:
         elevated (bool): Whether to run it as administrator, after one UAC prompt.
 
     Returns:
-        str: What the script prints; nothing from an elevated one.
+        str: What the script prints.
     """
     if elevated:
-        inner = f"{PREAMBLE}try {{\n{script}\n{REPORT_ERROR}{SUCCESS}"
+        inner = PREAMBLE + REPORTING.replace("{script}", script) + SUCCESS
         encoded = base64.b64encode(inner.encode()).decode()
-        script = ELEVATED.format(error_file=ERROR_FILE, encoded=encoded)
+        script = ELEVATED.format(output_file=OUTPUT_FILE, encoded=encoded)
     return run(
         [powershell_path(), "-NoProfile", "-NonInteractive", "-Command", BOOTSTRAP],
         label=f"PowerShell to {purpose}{' (elevated)' if elevated else ''}",
@@ -157,21 +164,29 @@ def create_tasks(folder: str, tasks: Iterable[Task], *, elevated: bool) -> None:
     run_script(script, "create the Windows tasks", elevated=elevated)
 
 
-def remove_tasks(folder: str, names: list[str], *, elevated: bool, created_folder: bool) -> None:
+def remove_tasks(
+    folder: str, names: list[str], *, source: str, elevated: bool, created_folder: bool
+) -> list[str]:
     """remove_tasks
 
-    Removes the tasks, newest first, and then the folder if install created it and it is empty.
-    What is already gone is no error.
+    Removes the tasks that install created, newest first, and then the folder if install created it
+    and it is empty. What is already gone is no error.
 
     Args:
         folder (str): The task folder.
         names (list[str]): The tasks' names, in the order they were created.
+        source (str): The source install gave its tasks.
         elevated (bool): Whether it takes an administrator.
         created_folder (bool): Whether install created the folder.
+
+    Returns:
+        list[str]: The names of tasks with another source, which stay.
     """
     lines = [
-        f"try {{ Unregister-ScheduledTask -TaskPath '{folder}' -TaskName '{name}' "
-        "-Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }"
+        f"try {{ $task = Get-ScheduledTask -TaskPath '{folder}' -TaskName '{name}'; "
+        f"if ($task.Source -eq '{source}') {{ $task | Unregister-ScheduledTask -Confirm:$false }} "
+        f"else {{ 'kept:{name}' }} }} "
+        "catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }"
         for name in reversed(names)
     ]
     if created_folder:
@@ -182,4 +197,5 @@ def remove_tasks(folder: str, names: list[str], *, elevated: bool, created_folde
             "if ($folder -and $folder.GetTasks(1).Count -eq 0 -and "
             f"$folder.GetFolders(0).Count -eq 0) {{ $root.DeleteFolder('{name}', 0) }}"
         )
-    run_script("\n".join(lines), "remove the Windows tasks", elevated=elevated)
+    kept = run_script("\n".join(lines), "remove the Windows tasks", elevated=elevated)
+    return [line.removeprefix("kept:") for line in kept.splitlines() if line.startswith("kept:")]

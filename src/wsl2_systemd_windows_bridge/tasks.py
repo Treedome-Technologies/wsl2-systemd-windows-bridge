@@ -1,5 +1,6 @@
 """Defines the Windows scheduled tasks as Task Scheduler XML."""
 
+import uuid
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 
@@ -41,6 +42,8 @@ WSL = "wsl.exe"
 SCHTASKS = "schtasks.exe"
 
 NO_LIMIT = "PT0S"
+# Tells the tasks of this install from any others of the same name.
+SOURCE = f"wsl2-systemd-windows-bridge {uuid.uuid4().hex}"
 
 Action = tuple[str, str]
 
@@ -175,7 +178,9 @@ def define(
     battery_off = "false" if on_battery else "true"
     task = ET.Element("Task", version="1.2", xmlns=NAMESPACE)
     about = f"{description} (wsl2-systemd-windows-bridge)"
-    ET.SubElement(ET.SubElement(task, "RegistrationInfo"), "Description").text = about
+    details = ET.SubElement(task, "RegistrationInfo")
+    ET.SubElement(details, "Source").text = SOURCE
+    ET.SubElement(details, "Description").text = about
     if triggers:
         ET.SubElement(task, "Triggers").extend(triggers)
     principal = ET.SubElement(ET.SubElement(task, "Principals"), "Principal", id="Author")

@@ -93,7 +93,7 @@ The Windows side is in each task's history in Task Scheduler, once you turn on "
 ## Guarantees
 
 - A failed install is undone. If it had started on the Windows tasks, that can take a second administrator prompt; if you decline it, run uninstall to finish. Install never replaces an existing Windows task.
-- Uninstall reverses exactly what install did, whatever the settings now say. If a step fails, it finishes the others, says what failed and exits with 1; run it again to finish.
+- Uninstall reverses exactly what install did, whatever the settings now say. It leaves any Windows task that this install didn't create, even one with the same name. If a step fails, it finishes the others, says what failed and exits with 1; run it again to finish.
 - Linger, which keeps your systemd user services running without a login, is turned on only if it was off, and turned off again only in that case.
 
 ## Security

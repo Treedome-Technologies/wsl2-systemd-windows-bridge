@@ -14,7 +14,7 @@ from typing import Any
 
 from . import BridgeError, settings, windows
 from .commands import run
-from .tasks import HOLD, HOLD_TASKS, Task, define_tasks, target_name
+from .tasks import HOLD, HOLD_TASKS, SOURCE, Task, define_tasks, target_name
 
 ################################################################################
 # Globals
@@ -126,6 +126,7 @@ def take_steps(config: settings.Settings, tasks: list[Task], folder_exists: bool
     removal = {
         "folder": config.folder,
         "names": [task.name for task in tasks],
+        "source": SOURCE,
         "elevated": elevated,
         "created_folder": not folder_exists,
     }
@@ -211,7 +212,8 @@ def undo_tasks(removal: dict[str, Any]) -> None:
     Args:
         removal (dict[str, Any]): The arguments of `windows.remove_tasks`.
     """
-    windows.remove_tasks(**removal)
+    for name in windows.remove_tasks(**removal):
+        log.warning("The task %s%s isn't from this install and stays", removal["folder"], name)
     if set(HOLD_TASKS) & set(removal["names"]):
         # pkill exits with 1 when there is no hold to end.
         run(
@@ -244,7 +246,13 @@ def valid_step(step: object) -> bool:
             return True
         case [
             "tasks",
-            {"folder": str(), "names": [*names], "elevated": bool(), "created_folder": bool()},
+            {
+                "folder": str(),
+                "names": [*names],
+                "source": str(),
+                "elevated": bool(),
+                "created_folder": bool(),
+            },
         ]:
             return all(isinstance(name, str) for name in names)
     return False
