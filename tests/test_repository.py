@@ -109,13 +109,13 @@ def test_example_shows_every_default() -> None:
     """test_example_shows_every_default
 
     The example lists every setting, each at its default, and the settings of an event rule
-    (REQ-030, REQ-034, REQ-044).
+    (REQ-030, REQ-033, REQ-043).
     """
     tables = example_settings()
     rules = tables.pop("event_rule")
     assert tables == {
         "triggers": dict.fromkeys(TRIGGERS, True),
-        "tasks": {"folder": FOLDER, "distro": "", "keepalive": True, "update": True},
+        "tasks": {"folder": FOLDER, "keepalive": True, "update": True},
         "on_battery": dict.fromkeys(BATTERY_KEYS, True),
     }
     assert rules["on_battery"] is True
@@ -126,7 +126,7 @@ def test_example_shows_every_default() -> None:
 def test_example_installs_the_defaults(sandbox: Sandbox, default_install: Installed) -> None:
     """test_example_installs_the_defaults
 
-    Used as it is, the example installs the same as no configuration (REQ-027, REQ-044).
+    Used as it is, the example installs the same as no configuration (REQ-027, REQ-043).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.

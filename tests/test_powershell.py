@@ -230,7 +230,7 @@ def test_powershell_is_found_through_wslpath(default_install: Installed) -> None
 def test_folder_reaches_every_script(sandbox: Sandbox) -> None:
     """test_folder_reaches_every_script
 
-    The probe, create and remove scripts all work on the one task folder (REQ-053, REQ-061).
+    The probe, create and remove scripts all work on the one task folder (REQ-052, REQ-061).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.

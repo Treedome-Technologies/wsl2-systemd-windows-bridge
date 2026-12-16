@@ -1,0 +1,641 @@
+######## identity
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$user = [Security.Principal.WindowsIdentity]::GetCurrent()
+$user.Name
+$user.User.Value
+exit 0
+
+######## probe
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$service = New-Object -ComObject Schedule.Service
+$service.Connect()
+try { $folder = $service.GetFolder('\wsl2-systemd-windows-bridge') } catch [UnauthorizedAccessException] { throw } catch { 'no-folder'; exit 0 }
+try { $null = $folder.GetTask('On Startup'); 'exists:On Startup' } catch [UnauthorizedAccessException] { throw } catch { }
+try { $null = $folder.GetTask('On Logon'); 'exists:On Logon' } catch [UnauthorizedAccessException] { throw } catch { }
+try { $null = $folder.GetTask('On Lock'); 'exists:On Lock' } catch [UnauthorizedAccessException] { throw } catch { }
+try { $null = $folder.GetTask('On Unlock'); 'exists:On Unlock' } catch [UnauthorizedAccessException] { throw } catch { }
+try { $null = $folder.GetTask('On Local Connect'); 'exists:On Local Connect' } catch [UnauthorizedAccessException] { throw } catch { }
+try { $null = $folder.GetTask('On Local Disconnect'); 'exists:On Local Disconnect' } catch [UnauthorizedAccessException] { throw } catch { }
+try { $null = $folder.GetTask('On Remote Connect'); 'exists:On Remote Connect' } catch [UnauthorizedAccessException] { throw } catch { }
+try { $null = $folder.GetTask('On Remote Disconnect'); 'exists:On Remote Disconnect' } catch [UnauthorizedAccessException] { throw } catch { }
+try { $null = $folder.GetTask('On Idle'); 'exists:On Idle' } catch [UnauthorizedAccessException] { throw } catch { }
+try { $null = $folder.GetTask('On Resume'); 'exists:On Resume' } catch [UnauthorizedAccessException] { throw } catch { }
+try { $null = $folder.GetTask('On Event example'); 'exists:On Event example' } catch [UnauthorizedAccessException] { throw } catch { }
+try { $null = $folder.GetTask('Start WSL2'); 'exists:Start WSL2' } catch [UnauthorizedAccessException] { throw } catch { }
+try { $null = $folder.GetTask('Start WSL2 At Startup'); 'exists:Start WSL2 At Startup' } catch [UnauthorizedAccessException] { throw } catch { }
+try { $null = $folder.GetTask('Restart WSL2 After Sign-out'); 'exists:Restart WSL2 After Sign-out' } catch [UnauthorizedAccessException] { throw } catch { }
+try { $null = $folder.GetTask('Update WSL2'); 'exists:Update WSL2' } catch [UnauthorizedAccessException] { throw } catch { }
+exit 0
+
+######## create
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$script = Join-Path $env:TEMP 'wsl2-systemd-windows-bridge-install.ps1'
+$errors = Join-Path $env:TEMP 'wsl2-systemd-windows-bridge-install.log'
+$text = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('...'))
+try {
+[IO.File]::WriteAllText($script, $text, [Text.UTF8Encoding]::new($true))
+$options = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $script + '"'
+$run = Start-Process powershell.exe $options -Verb RunAs -Wait -PassThru -WindowStyle Hidden
+} finally { Remove-Item -LiteralPath $script -ErrorAction SilentlyContinue }
+if ($run.ExitCode) {
+if (Test-Path -LiteralPath $errors) {
+Get-Content -LiteralPath $errors -Encoding UTF8
+Remove-Item -LiteralPath $errors
+} else { "the elevated PowerShell exited with $($run.ExitCode) and gave no reason" }
+exit 1
+}
+exit 0
+
+######## create, elevated
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+try {
+Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Startup' -Xml @'
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+<RegistrationInfo>
+<Description>Starts windows-startup.target in WSL (wsl2-systemd-windows-bridge)</Description>
+</RegistrationInfo>
+<Triggers>
+<BootTrigger />
+</Triggers>
+<Principals>
+<Principal id="Author">
+<UserId>EXAMPLE\user</UserId>
+<LogonType>S4U</LogonType>
+<RunLevel>LeastPrivilege</RunLevel>
+</Principal>
+</Principals>
+<Settings>
+<IdleSettings>
+<StopOnIdleEnd>false</StopOnIdleEnd>
+<RestartOnIdle>false</RestartOnIdle>
+</IdleSettings>
+<MultipleInstancesPolicy>Queue</MultipleInstancesPolicy>
+<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+<ExecutionTimeLimit>PT5M</ExecutionTimeLimit>
+</Settings>
+<Actions Context="Author">
+<Exec>
+<Command>conhost.exe</Command>
+<Arguments>--headless wsl.exe -d Example-Distro --exec systemctl --user start --no-block windows-startup.target</Arguments>
+</Exec>
+</Actions>
+</Task>
+'@ | Out-Null
+Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Logon' -Xml @'
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+<RegistrationInfo>
+<Description>Starts windows-logon.target in WSL (wsl2-systemd-windows-bridge)</Description>
+</RegistrationInfo>
+<Triggers>
+<LogonTrigger>
+<UserId>EXAMPLE\user</UserId>
+</LogonTrigger>
+</Triggers>
+<Principals>
+<Principal id="Author">
+<UserId>EXAMPLE\user</UserId>
+<LogonType>InteractiveToken</LogonType>
+<RunLevel>LeastPrivilege</RunLevel>
+</Principal>
+</Principals>
+<Settings>
+<IdleSettings>
+<StopOnIdleEnd>false</StopOnIdleEnd>
+<RestartOnIdle>false</RestartOnIdle>
+</IdleSettings>
+<MultipleInstancesPolicy>Queue</MultipleInstancesPolicy>
+<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+<ExecutionTimeLimit>PT5M</ExecutionTimeLimit>
+</Settings>
+<Actions Context="Author">
+<Exec>
+<Command>conhost.exe</Command>
+<Arguments>--headless wsl.exe -d Example-Distro --exec systemctl --user start --no-block windows-logon.target</Arguments>
+</Exec>
+</Actions>
+</Task>
+'@ | Out-Null
+Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Lock' -Xml @'
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+<RegistrationInfo>
+<Description>Starts windows-lock.target in WSL (wsl2-systemd-windows-bridge)</Description>
+</RegistrationInfo>
+<Triggers>
+<SessionStateChangeTrigger>
+<UserId>EXAMPLE\user</UserId>
+<StateChange>SessionLock</StateChange>
+</SessionStateChangeTrigger>
+</Triggers>
+<Principals>
+<Principal id="Author">
+<UserId>EXAMPLE\user</UserId>
+<LogonType>InteractiveToken</LogonType>
+<RunLevel>LeastPrivilege</RunLevel>
+</Principal>
+</Principals>
+<Settings>
+<IdleSettings>
+<StopOnIdleEnd>false</StopOnIdleEnd>
+<RestartOnIdle>false</RestartOnIdle>
+</IdleSettings>
+<MultipleInstancesPolicy>Queue</MultipleInstancesPolicy>
+<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+<ExecutionTimeLimit>PT5M</ExecutionTimeLimit>
+</Settings>
+<Actions Context="Author">
+<Exec>
+<Command>conhost.exe</Command>
+<Arguments>--headless wsl.exe -d Example-Distro --exec systemctl --user start --no-block windows-lock.target</Arguments>
+</Exec>
+</Actions>
+</Task>
+'@ | Out-Null
+Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Unlock' -Xml @'
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+<RegistrationInfo>
+<Description>Starts windows-unlock.target in WSL (wsl2-systemd-windows-bridge)</Description>
+</RegistrationInfo>
+<Triggers>
+<SessionStateChangeTrigger>
+<UserId>EXAMPLE\user</UserId>
+<StateChange>SessionUnlock</StateChange>
+</SessionStateChangeTrigger>
+</Triggers>
+<Principals>
+<Principal id="Author">
+<UserId>EXAMPLE\user</UserId>
+<LogonType>InteractiveToken</LogonType>
+<RunLevel>LeastPrivilege</RunLevel>
+</Principal>
+</Principals>
+<Settings>
+<IdleSettings>
+<StopOnIdleEnd>false</StopOnIdleEnd>
+<RestartOnIdle>false</RestartOnIdle>
+</IdleSettings>
+<MultipleInstancesPolicy>Queue</MultipleInstancesPolicy>
+<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+<ExecutionTimeLimit>PT5M</ExecutionTimeLimit>
+</Settings>
+<Actions Context="Author">
+<Exec>
+<Command>conhost.exe</Command>
+<Arguments>--headless wsl.exe -d Example-Distro --exec systemctl --user start --no-block windows-unlock.target</Arguments>
+</Exec>
+</Actions>
+</Task>
+'@ | Out-Null
+Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Local Connect' -Xml @'
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+<RegistrationInfo>
+<Description>Starts windows-connect-local.target in WSL (wsl2-systemd-windows-bridge)</Description>
+</RegistrationInfo>
+<Triggers>
+<SessionStateChangeTrigger>
+<UserId>EXAMPLE\user</UserId>
+<StateChange>ConsoleConnect</StateChange>
+</SessionStateChangeTrigger>
+</Triggers>
+<Principals>
+<Principal id="Author">
+<UserId>EXAMPLE\user</UserId>
+<LogonType>InteractiveToken</LogonType>
+<RunLevel>LeastPrivilege</RunLevel>
+</Principal>
+</Principals>
+<Settings>
+<IdleSettings>
+<StopOnIdleEnd>false</StopOnIdleEnd>
+<RestartOnIdle>false</RestartOnIdle>
+</IdleSettings>
+<MultipleInstancesPolicy>Queue</MultipleInstancesPolicy>
+<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+<ExecutionTimeLimit>PT5M</ExecutionTimeLimit>
+</Settings>
+<Actions Context="Author">
+<Exec>
+<Command>conhost.exe</Command>
+<Arguments>--headless wsl.exe -d Example-Distro --exec systemctl --user start --no-block windows-connect-local.target</Arguments>
+</Exec>
+</Actions>
+</Task>
+'@ | Out-Null
+Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Local Disconnect' -Xml @'
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+<RegistrationInfo>
+<Description>Starts windows-disconnect-local.target in WSL (wsl2-systemd-windows-bridge)</Description>
+</RegistrationInfo>
+<Triggers>
+<SessionStateChangeTrigger>
+<UserId>EXAMPLE\user</UserId>
+<StateChange>ConsoleDisconnect</StateChange>
+</SessionStateChangeTrigger>
+</Triggers>
+<Principals>
+<Principal id="Author">
+<UserId>EXAMPLE\user</UserId>
+<LogonType>InteractiveToken</LogonType>
+<RunLevel>LeastPrivilege</RunLevel>
+</Principal>
+</Principals>
+<Settings>
+<IdleSettings>
+<StopOnIdleEnd>false</StopOnIdleEnd>
+<RestartOnIdle>false</RestartOnIdle>
+</IdleSettings>
+<MultipleInstancesPolicy>Queue</MultipleInstancesPolicy>
+<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+<ExecutionTimeLimit>PT5M</ExecutionTimeLimit>
+</Settings>
+<Actions Context="Author">
+<Exec>
+<Command>conhost.exe</Command>
+<Arguments>--headless wsl.exe -d Example-Distro --exec systemctl --user start --no-block windows-disconnect-local.target</Arguments>
+</Exec>
+</Actions>
+</Task>
+'@ | Out-Null
+Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Remote Connect' -Xml @'
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+<RegistrationInfo>
+<Description>Starts windows-connect-remote.target in WSL (wsl2-systemd-windows-bridge)</Description>
+</RegistrationInfo>
+<Triggers>
+<SessionStateChangeTrigger>
+<UserId>EXAMPLE\user</UserId>
+<StateChange>RemoteConnect</StateChange>
+</SessionStateChangeTrigger>
+</Triggers>
+<Principals>
+<Principal id="Author">
+<UserId>EXAMPLE\user</UserId>
+<LogonType>InteractiveToken</LogonType>
+<RunLevel>LeastPrivilege</RunLevel>
+</Principal>
+</Principals>
+<Settings>
+<IdleSettings>
+<StopOnIdleEnd>false</StopOnIdleEnd>
+<RestartOnIdle>false</RestartOnIdle>
+</IdleSettings>
+<MultipleInstancesPolicy>Queue</MultipleInstancesPolicy>
+<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+<ExecutionTimeLimit>PT5M</ExecutionTimeLimit>
+</Settings>
+<Actions Context="Author">
+<Exec>
+<Command>conhost.exe</Command>
+<Arguments>--headless wsl.exe -d Example-Distro --exec systemctl --user start --no-block windows-connect-remote.target</Arguments>
+</Exec>
+</Actions>
+</Task>
+'@ | Out-Null
+Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Remote Disconnect' -Xml @'
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+<RegistrationInfo>
+<Description>Starts windows-disconnect-remote.target in WSL (wsl2-systemd-windows-bridge)</Description>
+</RegistrationInfo>
+<Triggers>
+<SessionStateChangeTrigger>
+<UserId>EXAMPLE\user</UserId>
+<StateChange>RemoteDisconnect</StateChange>
+</SessionStateChangeTrigger>
+</Triggers>
+<Principals>
+<Principal id="Author">
+<UserId>EXAMPLE\user</UserId>
+<LogonType>InteractiveToken</LogonType>
+<RunLevel>LeastPrivilege</RunLevel>
+</Principal>
+</Principals>
+<Settings>
+<IdleSettings>
+<StopOnIdleEnd>false</StopOnIdleEnd>
+<RestartOnIdle>false</RestartOnIdle>
+</IdleSettings>
+<MultipleInstancesPolicy>Queue</MultipleInstancesPolicy>
+<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+<ExecutionTimeLimit>PT5M</ExecutionTimeLimit>
+</Settings>
+<Actions Context="Author">
+<Exec>
+<Command>conhost.exe</Command>
+<Arguments>--headless wsl.exe -d Example-Distro --exec systemctl --user start --no-block windows-disconnect-remote.target</Arguments>
+</Exec>
+</Actions>
+</Task>
+'@ | Out-Null
+Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Idle' -Xml @'
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+<RegistrationInfo>
+<Description>Starts windows-idle.target in WSL (wsl2-systemd-windows-bridge)</Description>
+</RegistrationInfo>
+<Triggers>
+<IdleTrigger />
+</Triggers>
+<Principals>
+<Principal id="Author">
+<UserId>EXAMPLE\user</UserId>
+<LogonType>InteractiveToken</LogonType>
+<RunLevel>LeastPrivilege</RunLevel>
+</Principal>
+</Principals>
+<Settings>
+<IdleSettings>
+<StopOnIdleEnd>false</StopOnIdleEnd>
+<RestartOnIdle>false</RestartOnIdle>
+</IdleSettings>
+<MultipleInstancesPolicy>Queue</MultipleInstancesPolicy>
+<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+<ExecutionTimeLimit>PT5M</ExecutionTimeLimit>
+</Settings>
+<Actions Context="Author">
+<Exec>
+<Command>conhost.exe</Command>
+<Arguments>--headless wsl.exe -d Example-Distro --exec systemctl --user start --no-block windows-idle.target</Arguments>
+</Exec>
+</Actions>
+</Task>
+'@ | Out-Null
+Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Resume' -Xml @'
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+<RegistrationInfo>
+<Description>Starts windows-resume.target in WSL (wsl2-systemd-windows-bridge)</Description>
+</RegistrationInfo>
+<Triggers>
+<EventTrigger>
+<Subscription>&lt;QueryList&gt;&lt;Query Id="0" Path="System"&gt;&lt;Select Path="System"&gt;*[System[Provider[@Name='Microsoft-Windows-Power-Troubleshooter'] and EventID=1]]&lt;/Select&gt;&lt;/Query&gt;&lt;/QueryList&gt;</Subscription>
+</EventTrigger>
+</Triggers>
+<Principals>
+<Principal id="Author">
+<UserId>EXAMPLE\user</UserId>
+<LogonType>InteractiveToken</LogonType>
+<RunLevel>LeastPrivilege</RunLevel>
+</Principal>
+</Principals>
+<Settings>
+<IdleSettings>
+<StopOnIdleEnd>false</StopOnIdleEnd>
+<RestartOnIdle>false</RestartOnIdle>
+</IdleSettings>
+<MultipleInstancesPolicy>Queue</MultipleInstancesPolicy>
+<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+<ExecutionTimeLimit>PT5M</ExecutionTimeLimit>
+</Settings>
+<Actions Context="Author">
+<Exec>
+<Command>conhost.exe</Command>
+<Arguments>--headless wsl.exe -d Example-Distro --exec systemctl --user start --no-block windows-resume.target</Arguments>
+</Exec>
+</Actions>
+</Task>
+'@ | Out-Null
+Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Event example' -Xml @'
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+<RegistrationInfo>
+<Description>Starts windows-event-example.target in WSL (wsl2-systemd-windows-bridge)</Description>
+</RegistrationInfo>
+<Triggers>
+<EventTrigger>
+<Subscription>&lt;QueryList&gt;&lt;Query Id="0" Path="Application"&gt;&lt;Select Path="Application"&gt;*[System[Provider[@Name='Example'] and EventID=1000]]&lt;/Select&gt;&lt;/Query&gt;&lt;/QueryList&gt;</Subscription>
+</EventTrigger>
+</Triggers>
+<Principals>
+<Principal id="Author">
+<UserId>EXAMPLE\user</UserId>
+<LogonType>InteractiveToken</LogonType>
+<RunLevel>LeastPrivilege</RunLevel>
+</Principal>
+</Principals>
+<Settings>
+<IdleSettings>
+<StopOnIdleEnd>false</StopOnIdleEnd>
+<RestartOnIdle>false</RestartOnIdle>
+</IdleSettings>
+<MultipleInstancesPolicy>Queue</MultipleInstancesPolicy>
+<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+<ExecutionTimeLimit>PT5M</ExecutionTimeLimit>
+</Settings>
+<Actions Context="Author">
+<Exec>
+<Command>conhost.exe</Command>
+<Arguments>--headless wsl.exe -d Example-Distro --exec systemctl --user start --no-block windows-event-example.target</Arguments>
+</Exec>
+</Actions>
+</Task>
+'@ | Out-Null
+Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Start WSL2' -Xml @'
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+<RegistrationInfo>
+<Description>Starts WSL and keeps it running while you are signed in (wsl2-systemd-windows-bridge)</Description>
+</RegistrationInfo>
+<Principals>
+<Principal id="Author">
+<UserId>EXAMPLE\user</UserId>
+<LogonType>InteractiveToken</LogonType>
+<RunLevel>LeastPrivilege</RunLevel>
+</Principal>
+</Principals>
+<Settings>
+<IdleSettings>
+<StopOnIdleEnd>false</StopOnIdleEnd>
+<RestartOnIdle>false</RestartOnIdle>
+</IdleSettings>
+<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+</Settings>
+<Actions Context="Author">
+<Exec>
+<Command>conhost.exe</Command>
+<Arguments>--headless wsl.exe -d Example-Distro --exec /usr/bin/sleep infinity</Arguments>
+</Exec>
+</Actions>
+</Task>
+'@ | Out-Null
+Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Start WSL2 At Startup' -Xml @'
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+<RegistrationInfo>
+<Description>Starts WSL at boot and keeps it running (wsl2-systemd-windows-bridge)</Description>
+</RegistrationInfo>
+<Triggers>
+<BootTrigger />
+</Triggers>
+<Principals>
+<Principal id="Author">
+<UserId>EXAMPLE\user</UserId>
+<LogonType>S4U</LogonType>
+<RunLevel>LeastPrivilege</RunLevel>
+</Principal>
+</Principals>
+<Settings>
+<IdleSettings>
+<StopOnIdleEnd>false</StopOnIdleEnd>
+<RestartOnIdle>false</RestartOnIdle>
+</IdleSettings>
+<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+</Settings>
+<Actions Context="Author">
+<Exec>
+<Command>conhost.exe</Command>
+<Arguments>--headless wsl.exe -d Example-Distro --exec /usr/bin/sleep infinity</Arguments>
+</Exec>
+</Actions>
+</Task>
+'@ | Out-Null
+Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Restart WSL2 After Sign-out' -Xml @'
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+<RegistrationInfo>
+<Description>Restarts the distro when you sign out and keeps it running (wsl2-systemd-windows-bridge)</Description>
+</RegistrationInfo>
+<Triggers>
+<EventTrigger>
+<Subscription>&lt;QueryList&gt;&lt;Query Id="0" Path="System"&gt;&lt;Select Path="System"&gt;*[System[Provider[@Name='Microsoft-Windows-Winlogon'] and EventID=7002] and EventData[Data[@Name='UserSid']='S-1-5-21-111-222-333-1001']]&lt;/Select&gt;&lt;/Query&gt;&lt;/QueryList&gt;</Subscription>
+</EventTrigger>
+</Triggers>
+<Principals>
+<Principal id="Author">
+<UserId>EXAMPLE\user</UserId>
+<LogonType>S4U</LogonType>
+<RunLevel>LeastPrivilege</RunLevel>
+</Principal>
+</Principals>
+<Settings>
+<IdleSettings>
+<StopOnIdleEnd>false</StopOnIdleEnd>
+<RestartOnIdle>false</RestartOnIdle>
+</IdleSettings>
+<MultipleInstancesPolicy>StopExisting</MultipleInstancesPolicy>
+<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+</Settings>
+<Actions Context="Author">
+<Exec>
+<Command>wsl.exe</Command>
+<Arguments>--terminate Example-Distro</Arguments>
+</Exec>
+<Exec>
+<Command>conhost.exe</Command>
+<Arguments>--headless wsl.exe -d Example-Distro --exec /usr/bin/sleep infinity</Arguments>
+</Exec>
+</Actions>
+</Task>
+'@ | Out-Null
+Register-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Update WSL2' -Xml @'
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+<RegistrationInfo>
+<Description>Updates WSL, then starts the task Start WSL2 (wsl2-systemd-windows-bridge)</Description>
+</RegistrationInfo>
+<Triggers>
+<LogonTrigger>
+<UserId>EXAMPLE\user</UserId>
+</LogonTrigger>
+<EventTrigger>
+<Subscription>&lt;QueryList&gt;&lt;Query Id="0" Path="System"&gt;&lt;Select Path="System"&gt;*[System[Provider[@Name='Microsoft-Windows-Power-Troubleshooter'] and EventID=1]]&lt;/Select&gt;&lt;/Query&gt;&lt;/QueryList&gt;</Subscription>
+</EventTrigger>
+</Triggers>
+<Principals>
+<Principal id="Author">
+<UserId>EXAMPLE\user</UserId>
+<LogonType>InteractiveToken</LogonType>
+<RunLevel>HighestAvailable</RunLevel>
+</Principal>
+</Principals>
+<Settings>
+<IdleSettings>
+<StopOnIdleEnd>false</StopOnIdleEnd>
+<RestartOnIdle>false</RestartOnIdle>
+</IdleSettings>
+<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+<ExecutionTimeLimit>PT1H</ExecutionTimeLimit>
+</Settings>
+<Actions Context="Author">
+<Exec>
+<Command>wsl.exe</Command>
+<Arguments>--update</Arguments>
+</Exec>
+<Exec>
+<Command>schtasks.exe</Command>
+<Arguments>/run /tn "\wsl2-systemd-windows-bridge\Start WSL2"</Arguments>
+</Exec>
+</Actions>
+</Task>
+'@ | Out-Null
+} catch {
+"$_" | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'wsl2-systemd-windows-bridge-install.log') -Encoding UTF8
+exit 1
+}
+exit 0
+
+######## remove
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$script = Join-Path $env:TEMP 'wsl2-systemd-windows-bridge-install.ps1'
+$errors = Join-Path $env:TEMP 'wsl2-systemd-windows-bridge-install.log'
+$text = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('...'))
+try {
+[IO.File]::WriteAllText($script, $text, [Text.UTF8Encoding]::new($true))
+$options = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $script + '"'
+$run = Start-Process powershell.exe $options -Verb RunAs -Wait -PassThru -WindowStyle Hidden
+} finally { Remove-Item -LiteralPath $script -ErrorAction SilentlyContinue }
+if ($run.ExitCode) {
+if (Test-Path -LiteralPath $errors) {
+Get-Content -LiteralPath $errors -Encoding UTF8
+Remove-Item -LiteralPath $errors
+} else { "the elevated PowerShell exited with $($run.ExitCode) and gave no reason" }
+exit 1
+}
+exit 0
+
+######## remove, elevated
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+try {
+try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Update WSL2' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { Stop-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Restart WSL2 After Sign-out'; Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Restart WSL2 After Sign-out' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { Stop-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Start WSL2 At Startup'; Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Start WSL2 At Startup' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { Stop-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Start WSL2'; Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'Start WSL2' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Event example' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Resume' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Idle' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Remote Disconnect' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Remote Connect' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Local Disconnect' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Local Connect' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Unlock' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Lock' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Logon' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+try { Unregister-ScheduledTask -TaskPath '\wsl2-systemd-windows-bridge\' -TaskName 'On Startup' -Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }
+$service = New-Object -ComObject Schedule.Service
+$service.Connect()
+$root = $service.GetFolder('\')
+$folder = $root.GetFolders(0) | Where-Object { $_.Name -eq 'wsl2-systemd-windows-bridge' }
+if ($folder -and $folder.GetTasks(1).Count -eq 0 -and $folder.GetFolders(0).Count -eq 0) { $root.DeleteFolder('wsl2-systemd-windows-bridge', 0) }
+} catch {
+"$_" | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'wsl2-systemd-windows-bridge-install.log') -Encoding UTF8
+exit 1
+}
+exit 0

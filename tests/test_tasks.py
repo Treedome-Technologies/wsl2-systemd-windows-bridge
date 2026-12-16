@@ -156,7 +156,7 @@ def test_default_tasks(default_install: Installed) -> None:
     """test_default_tasks
 
     Without a configuration there is one task per trigger, the three holds and the update task, all
-    in the default folder (REQ-003, REQ-027, REQ-053).
+    in the default folder (REQ-003, REQ-027, REQ-052).
 
     Args:
         default_install (Installed): The default install.
@@ -169,7 +169,7 @@ def test_definitions_are_well_formed(rules_install: Installed) -> None:
     """test_definitions_are_well_formed
 
     Every definition is a Task Scheduler task whose actions run as its only account, the installing
-    user, and which may start at any time (REQ-003, REQ-048).
+    user, and which may start at any time (REQ-003, REQ-047).
 
     Args:
         rules_install (Installed): An install with event rules.
@@ -318,7 +318,7 @@ def test_rule_subscription(rules_install: Installed, name: str, log: str, query:
     """test_rule_subscription
 
     A rule task, named after its rule, fires on exactly the entries the rule describes, with XML
-    characters and non-ASCII text intact (REQ-013, REQ-015, REQ-016, REQ-017, REQ-040, REQ-077,
+    characters and non-ASCII text intact (REQ-013, REQ-015, REQ-016, REQ-017, REQ-039, REQ-077,
     REQ-096).
 
     Args:
@@ -354,7 +354,7 @@ def test_keepalive_without_update(sandbox: Sandbox) -> None:
     """test_keepalive_without_update
 
     With update off there is no update task, and the keep-alive task starts by itself at logon and
-    on wake (REQ-018, REQ-033).
+    on wake (REQ-018, REQ-032).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -385,7 +385,7 @@ def test_sign_out_restart(default_install: Installed) -> None:
     """test_sign_out_restart
 
     The sign-out restart task ends the distro and then holds it again, on the installing user's
-    sign-out only (REQ-020, REQ-021, REQ-047).
+    sign-out only (REQ-020, REQ-021, REQ-046).
 
     Args:
         default_install (Installed): The default install.
@@ -431,7 +431,7 @@ def test_which_holds_exist(sandbox: Sandbox, config: Config, expected: set[str])
     """test_which_holds_exist
 
     The keep-alive setting governs all holds, and the two that run while signed out also need the
-    startup trigger (REQ-018, REQ-019, REQ-020, REQ-032, REQ-033).
+    startup trigger (REQ-018, REQ-019, REQ-020, REQ-031, REQ-032).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -480,7 +480,7 @@ def test_every_task_runs_on_battery_by_default(rules_install: Installed) -> None
     """test_every_task_runs_on_battery_by_default
 
     By default a task starts on battery and keeps running on it; a rule can turn that off on its
-    own (REQ-034).
+    own (REQ-033).
 
     Args:
         rules_install (Installed): An install with event rules.
@@ -495,7 +495,7 @@ def test_every_task_runs_on_battery_by_default(rules_install: Installed) -> None
 def test_battery_setting_covers_only_its_tasks(sandbox: Sandbox, setting: str) -> None:
     """test_battery_setting_covers_only_its_tasks
 
-    Turning one battery setting off changes that setting's tasks and no others (REQ-034).
+    Turning one battery setting off changes that setting's tasks and no others (REQ-033).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -551,25 +551,21 @@ def test_user_name_is_escaped(sandbox: Sandbox) -> None:
         assert task.principal("UserId") in (name, SID)
 
 
-@pytest.mark.parametrize(
-    ("configured", "expected"),
-    [("Ubuntu-24.04", "Ubuntu-24.04"), ("my_distro", "my_distro"), ("", DISTRO)],
-)
-def test_distro(sandbox: Sandbox, configured: str, expected: str) -> None:
+@pytest.mark.parametrize("distro", ["Ubuntu-24.04", "my_distro"])
+def test_distro(sandbox: Sandbox, distro: str) -> None:
     """test_distro
 
-    Every task runs in the configured distro, and an empty one means the distro install runs in
-    (REQ-031, REQ-047).
+    Every task runs in the distro install runs in (REQ-046).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
-        configured (str): The configured distro.
-        expected (str): The distro to expect.
+        distro (str): The distro install runs in.
     """
-    sandbox.install({"tasks": {"distro": configured}, "event_rule": [rule()]})
+    sandbox.configure({"event_rule": [rule()]})
+    assert sandbox.run("install", WSL_DISTRO_NAME=distro).status == 0
     tasks = sandbox.tasks()
     for task in tasks.values():
         if task.target:
-            assert task.actions == [starts(task.target, expected)]
-    assert tasks[KEEPALIVE].actions == tasks[BOOT_HOLD].actions == [hold(expected)]
-    assert tasks[SIGN_OUT].actions == [("wsl.exe", f"--terminate {expected}"), hold(expected)]
+            assert task.actions == [starts(task.target, distro)]
+    assert tasks[KEEPALIVE].actions == tasks[BOOT_HOLD].actions == [hold(distro)]
+    assert tasks[SIGN_OUT].actions == [("wsl.exe", f"--terminate {distro}"), hold(distro)]

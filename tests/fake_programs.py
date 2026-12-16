@@ -36,6 +36,7 @@ REGISTER = re.compile(
     re.DOTALL,
 )
 UNREGISTER = re.compile(r"Unregister-ScheduledTask -TaskPath '([^']*)' -TaskName '([^']*)'")
+STOP = "Stop-ScheduledTask -TaskPath '{}' -TaskName '{}'"
 ENCODED_SCRIPT = re.compile(r"FromBase64String\('([A-Za-z0-9+/=]*)'\)")
 UNSUPPORTED = 64
 
@@ -209,7 +210,8 @@ def remove_tasks(state: State, script: Script, limit: int | None) -> Reply:
     """remove_tasks
 
     Removes the script's tasks, ignoring the ones already gone, and then the folder when the
-    script asks for it and it holds nothing.
+    script asks for it and it holds nothing. A hold removed without stopping it first goes on as an
+    orphan, as on Windows.
 
     Args:
         state (State): The simulated computer, changed in place.
@@ -227,6 +229,11 @@ def remove_tasks(state: State, script: Script, limit: int | None) -> Reply:
         xml = folders.get(folder, {}).get(name)
         if xml is not None and needs_elevation(xml) and not script.elevated:
             return Reply(1, "", "Access is denied.\n")
+        before_removal = script.text.partition(
+            f"Unregister-ScheduledTask -TaskPath '{folder}' -TaskName '{name}'"
+        )[0]
+        if "sleep infinity" in (xml or "") and STOP.format(folder, name) not in before_removal:
+            state["orphans"].append(name)
         folders.get(folder, {}).pop(name, None)
     folder = tasks[0][0]
     if limit is None and "DeleteFolder(" in script.text and folder in folders:

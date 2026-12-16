@@ -39,7 +39,7 @@ NOT_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="root ignores file permi
 def test_success(default_install: Installed) -> None:
     """test_success
 
-    A complete install exits with success and leaves a record (REQ-057, REQ-105).
+    A complete install exits with success and leaves a record (REQ-056, REQ-105).
 
     Args:
         default_install (Installed): The default install.
@@ -51,7 +51,7 @@ def test_success(default_install: Installed) -> None:
 def test_links(rules_install: Installed) -> None:
     """test_links
 
-    Each enabled target is linked once, from the tool folder itself (REQ-050).
+    Each enabled target is linked once, from the tool folder itself (REQ-049).
 
     Args:
         rules_install (Installed): An install with event rules.
@@ -67,7 +67,7 @@ def test_links(rules_install: Installed) -> None:
 def test_order(rules_install: Installed) -> None:
     """test_order
 
-    Built-in targets come first, then generated ones, then linger, and the tasks last (REQ-055).
+    Built-in targets come first, then generated ones, then linger, and the tasks last (REQ-054).
 
     Args:
         rules_install (Installed): An install with event rules.
@@ -83,7 +83,7 @@ def test_order(rules_install: Installed) -> None:
 def test_reads_come_before_changes(rules_install: Installed) -> None:
     """test_reads_come_before_changes
 
-    The user is read and the task folder probed once each, before any change (REQ-048, REQ-049).
+    The user is read and the task folder probed once each, before any change (REQ-047, REQ-048).
 
     Args:
         rules_install (Installed): An install with event rules.
@@ -98,7 +98,7 @@ def test_reads_come_before_changes(rules_install: Installed) -> None:
 def test_linger(sandbox: Sandbox, linger: bool) -> None:
     """test_linger
 
-    Install turns linger on only when it is off (REQ-051).
+    Install turns linger on only when it is off (REQ-050).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -114,7 +114,7 @@ def test_nothing_enabled(sandbox: Sandbox) -> None:
     """test_nothing_enabled
 
     With nothing enabled, install calls no Windows program, leaves linger alone and succeeds, and
-    so does uninstall (REQ-052, REQ-056, REQ-105).
+    so does uninstall (REQ-051, REQ-055, REQ-105).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -131,7 +131,7 @@ def test_nothing_enabled(sandbox: Sandbox) -> None:
 def test_only_keepalive(sandbox: Sandbox) -> None:
     """test_only_keepalive
 
-    The keep-alive task alone is enough to call Windows and to need linger (REQ-051, REQ-056).
+    The keep-alive task alone is enough to call Windows and to need linger (REQ-050, REQ-055).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -144,7 +144,7 @@ def test_only_keepalive(sandbox: Sandbox) -> None:
 def test_only_event_rules(sandbox: Sandbox) -> None:
     """test_only_event_rules
 
-    An event rule alone is enough to call Windows and to need linger (REQ-051, REQ-056).
+    An event rule alone is enough to call Windows and to need linger (REQ-050, REQ-055).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -156,7 +156,7 @@ def test_only_event_rules(sandbox: Sandbox) -> None:
 def test_refuses_a_second_install(sandbox: Sandbox) -> None:
     """test_refuses_a_second_install
 
-    With an install record present, install changes nothing and fails (REQ-045, REQ-059).
+    With an install record present, install changes nothing and fails (REQ-044, REQ-058).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -172,7 +172,7 @@ def test_refuses_a_second_install(sandbox: Sandbox) -> None:
 def test_refuses_with_an_unreadable_record(sandbox: Sandbox) -> None:
     """test_refuses_with_an_unreadable_record
 
-    A record counts even when it can't be read (REQ-045).
+    A record counts even when it can't be read (REQ-044).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -187,7 +187,7 @@ def test_refuses_each_existing_task(sandbox: Sandbox, rules_install: Installed) 
     """test_refuses_each_existing_task
 
     Install refuses when any one task it would create exists, names it, and leaves it as it was
-    (REQ-049, REQ-059).
+    (REQ-048, REQ-058).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -207,7 +207,7 @@ def test_refuses_each_existing_task(sandbox: Sandbox, rules_install: Installed) 
 def test_names_the_first_existing_task(sandbox: Sandbox) -> None:
     """test_names_the_first_existing_task
 
-    With several tasks in the way, the error names the first one found (REQ-049).
+    With several tasks in the way, the error names the first one found (REQ-048).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -223,7 +223,7 @@ def test_other_tasks_are_no_obstacle(sandbox: Sandbox) -> None:
     """test_other_tasks_are_no_obstacle
 
     Unrelated tasks in the folder, and tasks of the same name elsewhere, stay and don't stop
-    install (REQ-049).
+    install (REQ-048).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -241,7 +241,7 @@ def test_tasks_are_never_replaced(default_install: Installed) -> None:
     """test_tasks_are_never_replaced
 
     The create script doesn't ask Windows to overwrite a task that appears after the probe
-    (REQ-049).
+    (REQ-048).
 
     Args:
         default_install (Installed): The default install.
@@ -252,8 +252,8 @@ def test_tasks_are_never_replaced(default_install: Installed) -> None:
 def test_task_created_after_the_probe(sandbox: Sandbox) -> None:
     """test_task_created_after_the_probe
 
-    When the create run finds a task in its way, the install fails and is undone (REQ-058,
-    REQ-059).
+    When the create run finds a task in its way, the install fails and is undone (REQ-057,
+    REQ-058).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -268,7 +268,7 @@ def test_task_created_after_the_probe(sandbox: Sandbox) -> None:
 def test_steps_are_recorded_first(rules_install: Installed) -> None:
     """test_steps_are_recorded_first
 
-    When a change is made, the install record already names it (REQ-057).
+    When a change is made, the install record already names it (REQ-056).
 
     Args:
         rules_install (Installed): An install with event rules.
@@ -289,7 +289,7 @@ def test_steps_are_recorded_first(rules_install: Installed) -> None:
 def test_nothing_is_recorded_before_the_probe(rules_install: Installed) -> None:
     """test_nothing_is_recorded_before_the_probe
 
-    No change is under way while install still may refuse (REQ-046, REQ-049).
+    No change is under way while install still may refuse (REQ-045, REQ-048).
 
     Args:
         rules_install (Installed): An install with event rules.
@@ -303,7 +303,7 @@ def test_failed_step_is_undone(sandbox: Sandbox, step: str, mode: str) -> None:
     """test_failed_step_is_undone
 
     When a step fails, with or without having had its effect, everything is as before, the error is
-    shown and install exits with 1 (REQ-058, REQ-059, REQ-089).
+    shown and install exits with 1 (REQ-057, REQ-058, REQ-089).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -322,8 +322,8 @@ def test_failed_step_is_undone(sandbox: Sandbox, step: str, mode: str) -> None:
 def test_failed_read_changes_nothing(sandbox: Sandbox, step: str) -> None:
     """test_failed_read_changes_nothing
 
-    When install can't read what it needs from Windows, it changes nothing and fails (REQ-048,
-    REQ-049, REQ-059).
+    When install can't read what it needs from Windows, it changes nothing and fails (REQ-047,
+    REQ-048, REQ-058).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -342,7 +342,7 @@ def test_failed_linger_read(sandbox: Sandbox) -> None:
     """test_failed_linger_read
 
     When linger can't be read, install either fails and is undone, or turns linger on and completes
-    (REQ-051, REQ-058).
+    (REQ-050, REQ-057).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -361,7 +361,7 @@ def test_failed_linger_read(sandbox: Sandbox) -> None:
 def test_missing_powershell(sandbox: Sandbox) -> None:
     """test_missing_powershell
 
-    When Windows PowerShell can't be started, install fails cleanly (REQ-059, REQ-098).
+    When Windows PowerShell can't be started, install fails cleanly (REQ-058, REQ-098).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -377,8 +377,8 @@ def test_missing_powershell(sandbox: Sandbox) -> None:
 def test_generated_target_cannot_be_written(sandbox: Sandbox) -> None:
     """test_generated_target_cannot_be_written
 
-    A generated target that can't be written fails the install and undoes it (REQ-014, REQ-058,
-    REQ-059).
+    A generated target that can't be written fails the install and undoes it (REQ-014, REQ-057,
+    REQ-058).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -399,7 +399,7 @@ def test_generated_target_cannot_be_written(sandbox: Sandbox) -> None:
 def test_record_cannot_be_written(sandbox: Sandbox) -> None:
     """test_record_cannot_be_written
 
-    Without a place for the install record, install changes nothing and fails (REQ-057, REQ-059).
+    Without a place for the install record, install changes nothing and fails (REQ-056, REQ-058).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -419,7 +419,7 @@ def test_failed_undo_can_be_finished_later(sandbox: Sandbox, undo: str) -> None:
     """test_failed_undo_can_be_finished_later
 
     When undoing a failed install fails too, the rest is undone and a later uninstall finishes it
-    (REQ-058, REQ-059, REQ-069, REQ-072).
+    (REQ-057, REQ-058, REQ-069, REQ-072).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -443,7 +443,7 @@ def test_interrupted_install_can_be_undone(sandbox: Sandbox, step: str, mode: st
     """test_interrupted_install_can_be_undone
 
     After an install that is killed or stopped with Ctrl+C at any step, uninstall puts everything
-    back (REQ-057, REQ-071, REQ-097).
+    back (REQ-056, REQ-071, REQ-097).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -499,7 +499,7 @@ def test_user_stays_out_of_local_files(rules_install: Installed) -> None:
 def test_tool_folder_with_unusual_name(tmp_path_factory: pytest.TempPathFactory) -> None:
     """test_tool_folder_with_unusual_name
 
-    The tool works from a folder with spaces and non-ASCII letters in its name (REQ-050, REQ-096).
+    The tool works from a folder with spaces and non-ASCII letters in its name (REQ-049, REQ-096).
 
     Args:
         tmp_path_factory (pytest.TempPathFactory): Makes the temporary folder.

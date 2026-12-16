@@ -1,12 +1,16 @@
 """Checks that uninstall reverses what install recorded, and nothing else."""
 
 import os
+import re
 
 import pytest
 from conftest import RULES
 from harness import (
+    BOOT_HOLD,
     FOLDER,
+    KEEPALIVE,
     REASON,
+    SIGN_OUT,
     TRIGGERS,
     Sandbox,
     only,
@@ -68,7 +72,7 @@ def test_reverses_everything(sandbox: Sandbox) -> None:
     """test_reverses_everything
 
     After install and uninstall, linked targets, linger, tasks, folder, generated files and record
-    are as before, and the exit status is 0 (REQ-060, REQ-061, REQ-062, REQ-063, REQ-066, REQ-067,
+    are as before, and the exit status is 0 (REQ-059, REQ-061, REQ-062, REQ-063, REQ-066, REQ-067,
     REQ-068, REQ-071, REQ-106).
 
     Args:
@@ -82,11 +86,27 @@ def test_reverses_everything(sandbox: Sandbox) -> None:
     assert not sandbox.generated.exists()
 
 
+def test_holds_are_stopped(sandbox: Sandbox) -> None:
+    """test_holds_are_stopped
+
+    Uninstall stops each hold before removing its task, and leaves the other tasks to end by
+    themselves (REQ-060).
+
+    Args:
+        sandbox (Sandbox): A fresh sandbox.
+    """
+    sandbox.install()
+    script = sandbox.uninstall().call("remove").script
+    assert sandbox.state["orphans"] == []
+    stopped = re.findall(r"Stop-ScheduledTask -TaskPath '[^']*' -TaskName '([^']*)'", script)
+    assert sorted(stopped) == sorted([KEEPALIVE, BOOT_HOLD, SIGN_OUT])
+
+
 def test_order(sandbox: Sandbox) -> None:
     """test_order
 
     Uninstall undoes the newest step first: tasks, linger, then the targets in reverse, each stopped
-    before it is unlinked, with the generated files deleted last (REQ-060, REQ-065, REQ-066).
+    before it is unlinked, with the generated files deleted last (REQ-059, REQ-065, REQ-066).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -113,7 +133,7 @@ def test_ignores_the_configuration(sandbox: Sandbox, later: dict[str, object] | 
     """test_ignores_the_configuration
 
     Uninstall goes by the record, whether the configuration has since changed, become invalid or
-    disappeared (REQ-060).
+    disappeared (REQ-059).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -133,7 +153,7 @@ def test_ignores_the_configuration(sandbox: Sandbox, later: dict[str, object] | 
 def test_works_outside_the_installing_distro_environment(sandbox: Sandbox) -> None:
     """test_works_outside_the_installing_distro_environment
 
-    Uninstall doesn't depend on the distro's name being known (REQ-060).
+    Uninstall doesn't depend on the distro's name being known (REQ-059).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -148,7 +168,7 @@ def test_works_outside_the_installing_distro_environment(sandbox: Sandbox) -> No
 def test_existing_task_folder_stays(sandbox: Sandbox, content: str) -> None:
     """test_existing_task_folder_stays
 
-    A task folder that was there before install stays, even when empty (REQ-054, REQ-062).
+    A task folder that was there before install stays, even when empty (REQ-053, REQ-062).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -412,11 +432,20 @@ def test_without_a_record(sandbox: Sandbox) -> None:
     assert sandbox.snapshot() == before
 
 
-@pytest.mark.parametrize("content", [b"", b"not a record", b"\xff\xfe\x00", None])
+@pytest.mark.parametrize(
+    "content",
+    [
+        *(b"", b"not a record", b"\xff\xfe\x00", None),
+        *(b"null", b"{}", b"[]", b"7", b'{"targets": []}', b"[1]", b'[["link"]]'),
+        *(b'[["link", 1]]', b'[["unknown", "x"]]', b'[["tasks", {}]]'),
+        b'[["tasks", {"folder": "x", "names": [1], "elevated": true, "created_folder": true}]]',
+    ],
+)
 def test_unreadable_record(sandbox: Sandbox, content: bytes | None) -> None:
     """test_unreadable_record
 
-    With a record that is empty, garbage or cut off, uninstall changes nothing and fails (REQ-074).
+    With a record that is empty, garbage, cut off or of another shape, uninstall changes nothing
+    and fails (REQ-074).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -435,7 +464,7 @@ def test_unreadable_record(sandbox: Sandbox, content: bytes | None) -> None:
 def test_only_its_own_targets(sandbox: Sandbox) -> None:
     """test_only_its_own_targets
 
-    Units the owner linked, such as a disabled trigger's target, stay linked (REQ-060, REQ-066).
+    Units the owner linked, such as a disabled trigger's target, stay linked (REQ-059, REQ-066).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -451,7 +480,7 @@ def test_only_its_own_targets(sandbox: Sandbox) -> None:
 def test_install_works_again_afterwards(sandbox: Sandbox) -> None:
     """test_install_works_again_afterwards
 
-    Uninstalling makes way for an install with another configuration (REQ-045, REQ-071).
+    Uninstalling makes way for an install with another configuration (REQ-044, REQ-071).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.

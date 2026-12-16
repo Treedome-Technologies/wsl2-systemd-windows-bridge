@@ -21,7 +21,8 @@ The interface the stand-ins accept, beyond what the requirements say:
   - create holds one `Register-ScheduledTask -TaskPath '<folder>' -TaskName '<name>' -Xml @'`, the
     XML on its own lines and `'@` per task;
   - remove holds one `Unregister-ScheduledTask -TaskPath '<folder>' -TaskName '<name>'` per task,
-    and `DeleteFolder(` only when install created the folder.
+    after `Stop-ScheduledTask` with the same parameters for a task that holds WSL, and
+    `DeleteFolder(` only when install created the folder.
 - Create and remove may be elevated: the script on standard input then holds `-Verb RunAs` and the
   real script as `FromBase64String('<base64 of UTF-8>')`. A failure prints its error text on
   standard output and exits 1.
@@ -338,6 +339,7 @@ class Sandbox:
             "linger": False,
             "folders": {"\\": {"Someone Else's Task": "<Task/>"}},
             "active": [],
+            "orphans": [],
             "identity": [USER, SID],
         }
         self.clear_faults()

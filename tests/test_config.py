@@ -6,8 +6,6 @@ import pytest
 from conftest import Installed
 from harness import (
     BATTERY_KEYS,
-    DISTRO,
-    FOLDER,
     TRIGGERS,
     UPDATE,
     Config,
@@ -27,7 +25,6 @@ SEPARATORS = ["\u2028", "\u2029"]
 NOT_XML = ["\ufffe", "\uffff"]
 TEXT_SETTINGS = {
     "folder": "\\My{}Tasks\\",
-    "distro": "Example{}Distro",
     "name": "example{}rule",
     "log": "Appli{}cation",
     "source": "Example{}Source",
@@ -36,10 +33,9 @@ TEXT_SETTINGS = {
 QUOTES = ["'", '"', "<", ">", "&"]
 CURLY_QUOTES = ["‘", "’", "‚", "‛", "“", "”", "„"]
 FORBIDDEN = {
-    "folder": ["\\", *QUOTES, *CURLY_QUOTES, "*", "?", "[", "]", "`"],
+    "folder": ["\\", *QUOTES, *CURLY_QUOTES, "/", "*", "?", "[", "]", "`"],
     "log": ["\\", *QUOTES, *CURLY_QUOTES],
     "source": [*QUOTES, *CURLY_QUOTES],
-    "distro": ["\\", *QUOTES, *CURLY_QUOTES, " ", "/", ";", "$", "`", "(", ":", "@", "é", "٣"],
     "name": ["\\", *QUOTES, *CURLY_QUOTES, " ", "/", ";", "$", "`", "_", ".", "A", "@", "é", "٣"],
 }
 ALLOWED_HINT = re.compile(r"must|may|allowed|expected|only|one of|needs?|requires?")
@@ -55,13 +51,13 @@ def with_setting(setting: str, value: object) -> Config:
     Builds a configuration that is valid apart from one setting's value.
 
     Args:
-        setting (str): `folder`, `distro`, or a setting of an event rule.
+        setting (str): `folder` or a setting of an event rule.
         value (object): The setting's value.
 
     Returns:
         Config: The configuration.
     """
-    if setting in ("folder", "distro"):
+    if setting == "folder":
         return {"tasks": {setting: value}}
     bad: Config = {setting: value}
     return {"event_rule": [rule("fine"), rule(**bad)]}
@@ -116,7 +112,6 @@ def reject(sandbox: Sandbox, config: Config | str, *mentions: object) -> str:
         "",
         "[triggers]\n[tasks]\n[on_battery]\n",
         "[triggers]\nlock = true\n",
-        '[tasks]\ndistro = ""\n',
         "[tasks]\nkeepalive = true\n",
         "[on_battery]\nhold = true\n",
     ],
@@ -160,7 +155,7 @@ def test_trigger_turned_off(sandbox: Sandbox, trigger: str) -> None:
     """test_trigger_turned_off
 
     A disabled trigger gets neither a task nor a linked target, and the others keep theirs
-    (REQ-003, REQ-029, REQ-050).
+    (REQ-003, REQ-029, REQ-049).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -176,8 +171,8 @@ def test_trigger_turned_off(sandbox: Sandbox, trigger: str) -> None:
 def test_task_folder(sandbox: Sandbox, folder: str) -> None:
     """test_task_folder
 
-    Every task goes into the configured folder, the root folder included (REQ-030, REQ-053,
-    REQ-054, REQ-096).
+    Every task goes into the configured folder, the root folder included (REQ-030, REQ-052,
+    REQ-053, REQ-096).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -196,7 +191,7 @@ def test_task_folder(sandbox: Sandbox, folder: str) -> None:
 def test_update_needs_keepalive(sandbox: Sandbox) -> None:
     """test_update_needs_keepalive
 
-    The update task, on by default, can't be enabled without the keep-alive task (REQ-035, REQ-043).
+    The update task, on by default, can't be enabled without the keep-alive task (REQ-034, REQ-042).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -219,7 +214,7 @@ def test_update_needs_keepalive(sandbox: Sandbox) -> None:
 def test_unknown_setting(sandbox: Sandbox, config: Config, unknown: str, known: str) -> None:
     """test_unknown_setting
 
-    An unknown setting or table is refused with its name and the known ones (REQ-036, REQ-043).
+    An unknown setting or table is refused with its name and the known ones (REQ-035, REQ-042).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -239,7 +234,7 @@ def test_unknown_setting(sandbox: Sandbox, config: Config, unknown: str, known: 
 def test_boolean_settings_take_only_booleans(sandbox: Sandbox, table: str, setting: str) -> None:
     """test_boolean_settings_take_only_booleans
 
-    Each on/off setting refuses text (REQ-037, REQ-043).
+    Each on/off setting refuses text (REQ-036, REQ-042).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -254,7 +249,7 @@ def test_boolean_settings_take_only_booleans(sandbox: Sandbox, table: str, setti
 def test_values_that_are_no_booleans(sandbox: Sandbox, value: object) -> None:
     """test_values_that_are_no_booleans
 
-    Nothing but a boolean counts as one, in a table or in an event rule (REQ-037).
+    Nothing but a boolean counts as one, in a table or in an event rule (REQ-036).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -269,7 +264,7 @@ def test_values_that_are_no_booleans(sandbox: Sandbox, value: object) -> None:
 def test_text_settings_take_only_text(sandbox: Sandbox, setting: str, value: object) -> None:
     """test_text_settings_take_only_text
 
-    Each text setting refuses other types (REQ-037, REQ-043).
+    Each text setting refuses other types (REQ-036, REQ-042).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -293,7 +288,7 @@ def test_text_settings_take_only_text(sandbox: Sandbox, setting: str, value: obj
 def test_wrong_tables(sandbox: Sandbox, config: Config, setting: str) -> None:
     """test_wrong_tables
 
-    A table given as something else is refused (REQ-037, REQ-043).
+    A table given as something else is refused (REQ-036, REQ-042).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -309,7 +304,7 @@ def test_wrong_tables(sandbox: Sandbox, config: Config, setting: str) -> None:
 def test_file_that_is_not_toml(sandbox: Sandbox, content: bytes) -> None:
     """test_file_that_is_not_toml
 
-    A file that can't be read as TOML is refused by name (REQ-037, REQ-043, REQ-046).
+    A file that can't be read as TOML is refused by name (REQ-036, REQ-042, REQ-045).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -328,8 +323,8 @@ def test_file_that_is_not_toml(sandbox: Sandbox, content: bytes) -> None:
 def test_folder_format(sandbox: Sandbox, folder: str) -> None:
     """test_folder_format
 
-    The task folder is the root folder or one folder between backslashes (REQ-030, REQ-037,
-    REQ-043).
+    The task folder is the root folder or one folder between backslashes (REQ-030, REQ-036,
+    REQ-042).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -343,28 +338,14 @@ def test_folder_format(sandbox: Sandbox, folder: str) -> None:
 def test_rule_name_format(sandbox: Sandbox, name: str) -> None:
     """test_rule_name_format
 
-    A rule name holds lowercase letters, digits and `-`, starting with a letter or digit (REQ-037,
-    REQ-043, REQ-075).
+    A rule name holds lowercase letters, digits and `-`, starting with a letter or digit (REQ-036,
+    REQ-042, REQ-075).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
         name (str): The name.
     """
     assert ALLOWED_HINT.search(reject(sandbox, with_setting("name", name), "name", name))
-
-
-@pytest.mark.parametrize("distro", ["-d", "--exec", ".hidden", "_name"])
-def test_distro_starts_with_a_letter_or_digit(sandbox: Sandbox, distro: str) -> None:
-    """test_distro_starts_with_a_letter_or_digit
-
-    A distro name that could pass for an option, or starts with another sign, is refused (REQ-043,
-    REQ-075).
-
-    Args:
-        sandbox (Sandbox): A fresh sandbox.
-        distro (str): The distro.
-    """
-    reject(sandbox, with_setting("distro", distro), "distro", distro)
 
 
 @pytest.mark.parametrize("space", [" ", "\u00a0", "\u3000"], ids=ascii)
@@ -374,7 +355,7 @@ def test_space_at_either_end(sandbox: Sandbox, setting: str, value: str, space: 
     """test_space_at_either_end
 
     A folder name, event log or event source that starts or ends with a space of any kind is
-    refused (REQ-037, REQ-043).
+    refused (REQ-036, REQ-042).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -390,7 +371,7 @@ def test_space_at_either_end(sandbox: Sandbox, setting: str, value: str, space: 
 def test_rule_needs_name_and_log(sandbox: Sandbox, setting: str) -> None:
     """test_rule_needs_name_and_log
 
-    A rule without a name or an event log, or with an empty one, is refused (REQ-038, REQ-043).
+    A rule without a name or an event log, or with an empty one, is refused (REQ-037, REQ-042).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -414,8 +395,8 @@ def test_rule_needs_name_and_log(sandbox: Sandbox, setting: str) -> None:
 def test_rule_needs_one_kind_of_filter(sandbox: Sandbox, settings: Config) -> None:
     """test_rule_needs_one_kind_of_filter
 
-    A rule has a query, or a source and/or an event ID, but not both and not neither (REQ-039,
-    REQ-043).
+    A rule has a query, or a source and/or an event ID, but not both and not neither (REQ-038,
+    REQ-042).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -428,7 +409,7 @@ def test_rule_needs_one_kind_of_filter(sandbox: Sandbox, settings: Config) -> No
 def test_event_id_range(sandbox: Sandbox, value: object) -> None:
     """test_event_id_range
 
-    An event ID is a whole number from 0 to 65535 and never a boolean (REQ-037, REQ-040, REQ-043).
+    An event ID is a whole number from 0 to 65535 and never a boolean (REQ-036, REQ-039, REQ-042).
     `test_rule_subscription` covers the two accepted ends.
 
     Args:
@@ -443,7 +424,7 @@ def test_event_id_range(sandbox: Sandbox, value: object) -> None:
 def test_blank_query(sandbox: Sandbox, query: str) -> None:
     """test_blank_query
 
-    An empty query or one of only spaces is refused (REQ-041, REQ-043).
+    An empty query or one of only spaces is refused (REQ-040, REQ-042).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -456,8 +437,8 @@ def test_blank_query(sandbox: Sandbox, query: str) -> None:
 def test_duplicate_rule_names(sandbox: Sandbox) -> None:
     """test_duplicate_rule_names
 
-    Two rules with one name are refused, even when they differ otherwise (REQ-013, REQ-042,
-    REQ-043, REQ-046).
+    Two rules with one name are refused, even when they differ otherwise (REQ-013, REQ-041,
+    REQ-042, REQ-045).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -474,7 +455,7 @@ def test_forbidden_characters(sandbox: Sandbox, setting: str, character: str) ->
     """test_forbidden_characters
 
     A character that could end a PowerShell string, a task argument or XML markup is refused, curly
-    quotes included because PowerShell reads them as plain ones (REQ-043, REQ-075).
+    quotes included because PowerShell reads them as plain ones (REQ-042, REQ-075).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -491,7 +472,7 @@ def test_control_characters(sandbox: Sandbox, setting: str, character: str) -> N
     """test_control_characters
 
     Every text setting refuses a control character, a line or paragraph separator and a character
-    XML can't hold (REQ-043, REQ-076).
+    XML can't hold (REQ-042, REQ-076).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
@@ -517,35 +498,24 @@ def test_line_break_at_the_end(sandbox: Sandbox, setting: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "name", [None, "", "bad name", "bad'name", "bad;name", "bad\n", "-bad", "bäd"]
+    "name",
+    [None, "", "-d", "--exec", ".hidden", "_name"]
+    + [f"bad{character}name" for character in [*QUOTES, *CURLY_QUOTES, *" \\/;$`(:@é٣\n\u2028"]]
+    + ["bad\n"],
 )
 def test_current_distro_is_checked(sandbox: Sandbox, name: str | None) -> None:
     """test_current_distro_is_checked
 
-    Without a configured distro, a current one that is missing or malformed stops install before it
-    creates any task (REQ-047, REQ-075).
+    A name that is missing, holds a forbidden character or could pass for an option stops install
+    before it changes anything (REQ-046, REQ-075).
 
     Args:
         sandbox (Sandbox): A fresh sandbox.
-        name (str | None): The current distro's name.
+        name (str | None): The name of the distro install runs in.
     """
     before = sandbox.snapshot()
     done = sandbox.run("install", WSL_DISTRO_NAME=name)
     assert done.status == 1
-    assert "create" not in done.labels
+    assert "WSL_DISTRO_NAME" in done.err
+    assert done.changes == []
     assert sandbox.snapshot() == before
-
-
-def test_configured_distro_wins(sandbox: Sandbox) -> None:
-    """test_configured_distro_wins
-
-    The distro install runs in doesn't matter when one is configured (REQ-031, REQ-047).
-
-    Args:
-        sandbox (Sandbox): A fresh sandbox.
-    """
-    sandbox.configure(only("lock", distro="Other"))
-    assert sandbox.run("install", WSL_DISTRO_NAME=None).status == 0
-    (task,) = sandbox.tasks(FOLDER).values()
-    assert "-d Other " in task.actions[0][1]
-    assert DISTRO not in task.xml

@@ -13,7 +13,7 @@ Run the real command, `setup-bridge install` and `setup-bridge uninstall`, as a 
 - **Isolation.** Each test copies the tool folder to a temporary folder and runs it from an unrelated current directory. Its `PATH` holds only stand-ins for `systemctl`, `loginctl` and `wslpath`, a `python3`, and tripwires for programs the tool has no business running. `wslpath` answers with a stand-in for PowerShell. The environment has a temporary home and no way to a real user manager, and the harness refuses to run code that names one of these programs by an absolute path. `test_harness.py` checks all this.
 - **Simulated computer.** The stand-ins (`fake_programs.py`) share one state: linked targets, linger, Task Scheduler folders and tasks, and the Windows user. A test compares the whole state before and after, so "nothing is left behind" is checked as an outcome.
 - **Failures.** Any call can fail before, halfway through or after its work, or have the tool killed or interrupted during it. Every install and uninstall step is tested this way.
-- **PowerShell.** The stand-in takes elevated scripts apart, recognizes what each script does, and refuses what Windows would refuse, such as creating an administrator's task without elevation. It doesn't run PowerShell, so only the manual tests prove the scripts' syntax.
+- **PowerShell.** The stand-in takes elevated scripts apart, recognizes what each script does, and refuses what Windows would refuse, such as creating an administrator's task without elevation. It doesn't run PowerShell, so only the manual tests prove that the scripts work. `test_scripts.py` compares every script with a reviewed copy in `tests/golden/`: after a change there, run the manual tests of 2.3, 2.5, 2.6 and 3.1 before updating the copies.
 - **Task definitions.** `task_xml.py` parses the XML, event subscriptions included, and fills in Task Scheduler's defaults, so tests check meaning rather than text.
 
 ### Property-based tests
@@ -33,6 +33,7 @@ Only for what needs real Windows, Task Scheduler, WSL or a real systemd user man
 
 - `<distro>` is the distro's name. "The log" is `journalctl --user -f` in WSL.
 - Unless a row says otherwise, start from a default install.
+- Turn on "Enable All Tasks History" in Task Scheduler. A task's result 0x0 only says that Windows ran its program: whether the command inside WSL worked shows in the log.
 - For the tests with nobody signed in, turn off Windows' "Use my sign-in info to automatically finish setting up after an update" while they run. With it on, Windows signs the owner in by itself after a restart.
 - `journalctl --list-boots` can show the same boot ID across restarts of the distro. Tell a restart by a new line in `journalctl _TRANSPORT=kernel --grep="Linux version"`, or by a new process ID of the systemd user manager (`systemctl show --property=MainPID user@$(id -u)`).
 - A *test unit* is a oneshot user service with `ExecStart=/usr/bin/logger test-unit` and `WantedBy=` the target under test, enabled with `systemctl --user enable`.
@@ -52,19 +53,20 @@ Tests are named `<file>::<test>` in `tests/`. A requirement with automated and m
 | REQ-004 | `test_tasks.py::test_session_trigger_is_limited_to_the_user` | Integration |
 | REQ-004 | Switch to another Windows account, then lock and unlock there. The log shows neither the lock nor the unlock target. | Manual |
 | REQ-005 | `test_tasks.py::test_trigger_tasks_start_their_target_without_waiting` | Integration |
-| REQ-005 | Attach a test unit that runs `sleep 60` to the lock target and lock. Task Scheduler shows "On Lock" finished within seconds, with result 0x0, while the unit still runs. | Manual |
+| REQ-005 | Attach a test unit that runs `sleep 60` to the lock target and lock. The log shows the unit started, and Task Scheduler shows "On Lock" finished within seconds, while the unit still runs. | Manual |
 | REQ-006 | Attach a test unit to the lock target. Lock and unlock three times. The log shows `test-unit` three times. | Manual |
 | REQ-007 | `test_targets.py::test_shipped_target_holds_nothing_of_its_own` | Unit |
 | REQ-007 | `test_targets.py::test_generated_target_behaves_like_a_shipped_one` | Integration |
 | REQ-007 | After the test for REQ-006, `systemctl --user is-active windows-lock.target` prints `inactive`. | Manual |
 | REQ-008 | `test_tasks.py::test_trigger_fires_on_its_condition`, `test_tasks.py::test_logon_types` | Integration |
 | REQ-008 | Attach a test unit to the startup target. Restart, wait five minutes at the sign-in screen, then sign in. The journal shows `test-unit` at a time before the sign-in. | Manual |
+| REQ-008 | With the same test unit and Fast Startup on, choose "Shut down", turn the computer on, wait five minutes and sign in. Note whether `test-unit` ran before the sign-in, and correct the README's known limit if it did. Repeat with Fast Startup off: it ran. | Manual |
 | REQ-009 | `test_tasks.py::test_logon_types` | Integration |
 | REQ-010 | `test_tasks.py::test_trigger_tasks_queue_and_have_a_time_limit` | Integration |
 | REQ-010 | Lock, unlock and lock again as fast as possible. The log shows the lock target reached twice and the unlock target once. | Manual |
 | REQ-011 | `test_tasks.py::test_trigger_tasks_queue_and_have_a_time_limit` | Integration |
 | REQ-012 | `test_tasks.py::test_idle_task_survives_the_users_return` | Integration |
-| REQ-012 | Leave the computer idle until "On Idle" fires, and move the mouse at once. Its history in Task Scheduler ends with result 0x0, not with a stop. | Manual |
+| REQ-012 | Leave the computer idle until "On Idle" fires, and move the mouse at once. The log shows the idle target reached, and the task's history ends with completed, not with stopped. | Manual |
 
 ### 2.2 Event rules
 
@@ -113,55 +115,57 @@ Tests are named `<file>::<test>` in `tests/`. A requirement with automated and m
 | REQ-029 | `test_config.py::test_trigger_turned_off` | Integration |
 | REQ-030 | `test_config.py::test_task_folder`, `test_config.py::test_folder_format`, `test_uninstall.py::test_root_folder_is_never_removed` | Integration |
 | REQ-030 | `test_repository.py::test_example_shows_every_default` | Unit |
-| REQ-031 | `test_tasks.py::test_distro`, `test_config.py::test_configured_distro_wins` | Integration |
-| REQ-032 | `test_tasks.py::test_which_holds_exist` | Integration |
-| REQ-033 | `test_tasks.py::test_which_holds_exist`, `test_tasks.py::test_keepalive_without_update` | Integration |
-| REQ-034 | `test_tasks.py::test_every_task_runs_on_battery_by_default`, `test_tasks.py::test_battery_setting_covers_only_its_tasks` | Integration |
-| REQ-034 | `test_repository.py::test_example_shows_every_default` | Unit |
-| REQ-035 | `test_config.py::test_update_needs_keepalive` | Integration |
-| REQ-036 | `test_config.py::test_unknown_setting` | Integration |
-| REQ-037 | `test_config.py::test_boolean_settings_take_only_booleans`, `test_config.py::test_values_that_are_no_booleans`, `test_config.py::test_text_settings_take_only_text`, `test_config.py::test_wrong_tables`, `test_config.py::test_file_that_is_not_toml`, `test_config.py::test_folder_format`, `test_config.py::test_rule_name_format`, `test_config.py::test_event_id_range`, `test_config.py::test_space_at_either_end` | Integration |
-| REQ-037 | `test_properties.py::test_forbidden_character_is_refused`, `test_properties.py::test_other_event_ids_are_refused`, `test_properties.py::test_any_file_is_survived`, `test_properties.py::test_any_type_is_survived`, `test_properties.py::test_extreme_values_are_refused`, `test_properties.py::test_valid_values_arrive_unchanged` | Property |
-| REQ-038 | `test_config.py::test_rule_needs_name_and_log` | Integration |
-| REQ-039 | `test_config.py::test_rule_needs_one_kind_of_filter` | Integration |
-| REQ-040 | `test_config.py::test_event_id_range`, `test_tasks.py::test_rule_subscription` | Integration |
-| REQ-040 | `test_properties.py::test_every_event_id_is_accepted`, `test_properties.py::test_other_event_ids_are_refused`, `test_properties.py::test_extreme_values_are_refused`, `test_properties.py::test_valid_values_arrive_unchanged` | Property |
-| REQ-041 | `test_config.py::test_blank_query` | Integration |
-| REQ-042 | `test_config.py::test_duplicate_rule_names` | Integration |
-| REQ-043 | `test_config.py::test_unknown_setting`, `test_config.py::test_boolean_settings_take_only_booleans`, `test_config.py::test_folder_format`, `test_config.py::test_rule_name_format`, `test_config.py::test_event_id_range`, `test_config.py::test_forbidden_characters`, `test_config.py::test_rule_needs_one_kind_of_filter`, `test_config.py::test_file_that_is_not_toml` | Integration |
-| REQ-043 | `test_properties.py::test_forbidden_character_is_refused`, `test_properties.py::test_control_character_is_refused`, `test_properties.py::test_other_event_ids_are_refused`, `test_properties.py::test_any_file_is_survived`, `test_properties.py::test_any_type_is_survived`, `test_properties.py::test_extreme_values_are_refused` | Property |
-| REQ-044 | `test_repository.py::test_example_shows_every_default` | Unit |
-| REQ-044 | `test_repository.py::test_example_installs_the_defaults` | Integration |
+| REQ-031 | `test_tasks.py::test_which_holds_exist` | Integration |
+| REQ-032 | `test_tasks.py::test_which_holds_exist`, `test_tasks.py::test_keepalive_without_update` | Integration |
+| REQ-033 | `test_tasks.py::test_every_task_runs_on_battery_by_default`, `test_tasks.py::test_battery_setting_covers_only_its_tasks` | Integration |
+| REQ-033 | `test_repository.py::test_example_shows_every_default` | Unit |
+| REQ-034 | `test_config.py::test_update_needs_keepalive` | Integration |
+| REQ-035 | `test_config.py::test_unknown_setting` | Integration |
+| REQ-036 | `test_config.py::test_boolean_settings_take_only_booleans`, `test_config.py::test_values_that_are_no_booleans`, `test_config.py::test_text_settings_take_only_text`, `test_config.py::test_wrong_tables`, `test_config.py::test_file_that_is_not_toml`, `test_config.py::test_folder_format`, `test_config.py::test_rule_name_format`, `test_config.py::test_event_id_range`, `test_config.py::test_space_at_either_end` | Integration |
+| REQ-036 | `test_properties.py::test_forbidden_character_is_refused`, `test_properties.py::test_other_event_ids_are_refused`, `test_properties.py::test_any_file_is_survived`, `test_properties.py::test_any_type_is_survived`, `test_properties.py::test_extreme_values_are_refused`, `test_properties.py::test_valid_values_arrive_unchanged` | Property |
+| REQ-037 | `test_config.py::test_rule_needs_name_and_log` | Integration |
+| REQ-038 | `test_config.py::test_rule_needs_one_kind_of_filter` | Integration |
+| REQ-039 | `test_config.py::test_event_id_range`, `test_tasks.py::test_rule_subscription` | Integration |
+| REQ-039 | `test_properties.py::test_every_event_id_is_accepted`, `test_properties.py::test_other_event_ids_are_refused`, `test_properties.py::test_extreme_values_are_refused`, `test_properties.py::test_valid_values_arrive_unchanged` | Property |
+| REQ-040 | `test_config.py::test_blank_query` | Integration |
+| REQ-041 | `test_config.py::test_duplicate_rule_names` | Integration |
+| REQ-042 | `test_config.py::test_unknown_setting`, `test_config.py::test_boolean_settings_take_only_booleans`, `test_config.py::test_folder_format`, `test_config.py::test_rule_name_format`, `test_config.py::test_event_id_range`, `test_config.py::test_forbidden_characters`, `test_config.py::test_rule_needs_one_kind_of_filter`, `test_config.py::test_file_that_is_not_toml` | Integration |
+| REQ-042 | `test_properties.py::test_forbidden_character_is_refused`, `test_properties.py::test_control_character_is_refused`, `test_properties.py::test_other_event_ids_are_refused`, `test_properties.py::test_any_file_is_survived`, `test_properties.py::test_any_type_is_survived`, `test_properties.py::test_extreme_values_are_refused` | Property |
+| REQ-043 | `test_repository.py::test_example_shows_every_default` | Unit |
+| REQ-043 | `test_repository.py::test_example_installs_the_defaults` | Integration |
 
 ### 2.5 Install
 
 | Requirement | Test | Kind |
 |---|---|---|
-| REQ-045 | `test_install.py::test_refuses_a_second_install`, `test_install.py::test_refuses_with_an_unreadable_record`, `test_uninstall.py::test_install_works_again_afterwards` | Integration |
-| REQ-046 | `test_config.py::test_file_that_is_not_toml`, `test_config.py::test_duplicate_rule_names`, `test_install.py::test_nothing_is_recorded_before_the_probe` | Integration |
-| REQ-047 | `test_config.py::test_current_distro_is_checked`, `test_config.py::test_configured_distro_wins`, `test_tasks.py::test_distro` | Integration |
-| REQ-047 | In Task Scheduler, open each task. Every `wsl.exe` action names `<distro>`, except `wsl.exe --update`. | Manual |
-| REQ-048 | `test_tasks.py::test_definitions_are_well_formed`, `test_install.py::test_reads_come_before_changes`, `test_install.py::test_failed_read_changes_nothing` | Integration |
-| REQ-048 | Run `whoami /user` in Windows. The trigger of "Restart WSL2 After Sign-out" holds that SID, and every task runs as that account. | Manual |
-| REQ-049 | `test_install.py::test_refuses_each_existing_task`, `test_install.py::test_names_the_first_existing_task`, `test_install.py::test_other_tasks_are_no_obstacle`, `test_install.py::test_tasks_are_never_replaced`, `test_install.py::test_reads_come_before_changes` | Integration |
-| REQ-050 | `test_install.py::test_links`, `test_install.py::test_tool_folder_with_unusual_name`, `test_config.py::test_trigger_turned_off` | Integration |
-| REQ-051 | `test_install.py::test_linger`, `test_install.py::test_only_keepalive`, `test_install.py::test_only_event_rules`, `test_install.py::test_failed_linger_read` | Integration |
-| REQ-052 | `test_install.py::test_nothing_enabled` | Integration |
-| REQ-053 | `test_tasks.py::test_default_tasks`, `test_config.py::test_task_folder`, `test_powershell.py::test_folder_reaches_every_script` | Integration |
-| REQ-054 | `test_config.py::test_task_folder`, `test_uninstall.py::test_existing_task_folder_stays` | Integration |
-| REQ-054 | With no task folder, run install. Task Scheduler shows the folder with every task in it. | Manual |
-| REQ-055 | `test_install.py::test_order` | Integration |
-| REQ-056 | `test_install.py::test_nothing_enabled`, `test_install.py::test_only_keepalive`, `test_install.py::test_only_event_rules` | Integration |
-| REQ-057 | `test_install.py::test_steps_are_recorded_first`, `test_install.py::test_interrupted_install_can_be_undone`, `test_install.py::test_record_cannot_be_written` | Integration |
-| REQ-058 | `test_install.py::test_failed_step_is_undone`, `test_install.py::test_task_created_after_the_probe`, `test_install.py::test_generated_target_cannot_be_written`, `test_install.py::test_failed_undo_can_be_finished_later` | Integration |
-| REQ-058 | Run install and decline the UAC prompt, also the one for the undo. Install exits with 1, and no target is linked. A later uninstall with the prompt accepted exits with 0 and leaves no record. | Manual |
-| REQ-059 | `test_install.py::test_failed_step_is_undone`, `test_install.py::test_failed_read_changes_nothing`, `test_install.py::test_missing_powershell`, `test_install.py::test_refuses_each_existing_task` | Integration |
+| REQ-044 | `test_install.py::test_refuses_a_second_install`, `test_install.py::test_refuses_with_an_unreadable_record`, `test_uninstall.py::test_install_works_again_afterwards` | Integration |
+| REQ-045 | `test_config.py::test_file_that_is_not_toml`, `test_config.py::test_duplicate_rule_names`, `test_install.py::test_nothing_is_recorded_before_the_probe` | Integration |
+| REQ-046 | `test_config.py::test_current_distro_is_checked`, `test_tasks.py::test_distro` | Integration |
+| REQ-046 | In Task Scheduler, open each task. Every `wsl.exe` action names `<distro>`, except `wsl.exe --update`. | Manual |
+| REQ-047 | `test_tasks.py::test_definitions_are_well_formed`, `test_install.py::test_reads_come_before_changes`, `test_install.py::test_failed_read_changes_nothing` | Integration |
+| REQ-047 | Run `whoami /user` in Windows. The trigger of "Restart WSL2 After Sign-out" holds that SID, and every task runs as that account. | Manual |
+| REQ-048 | `test_install.py::test_refuses_each_existing_task`, `test_install.py::test_names_the_first_existing_task`, `test_install.py::test_other_tasks_are_no_obstacle`, `test_install.py::test_tasks_are_never_replaced`, `test_install.py::test_reads_come_before_changes` | Integration |
+| REQ-048 | From a second Windows account, look up one of the tasks without elevation: `$s = New-Object -ComObject Schedule.Service; $s.Connect(); $s.GetFolder('\wsl2-systemd-windows-bridge').GetTask('On Startup')`. It says that access is denied, not that the file can't be found, so an install from that account stops before it changes anything. | Manual |
+| REQ-049 | `test_install.py::test_links`, `test_install.py::test_tool_folder_with_unusual_name`, `test_config.py::test_trigger_turned_off` | Integration |
+| REQ-050 | `test_install.py::test_linger`, `test_install.py::test_only_keepalive`, `test_install.py::test_only_event_rules`, `test_install.py::test_failed_linger_read` | Integration |
+| REQ-051 | `test_install.py::test_nothing_enabled` | Integration |
+| REQ-052 | `test_tasks.py::test_default_tasks`, `test_config.py::test_task_folder`, `test_powershell.py::test_folder_reaches_every_script` | Integration |
+| REQ-053 | `test_config.py::test_task_folder`, `test_uninstall.py::test_existing_task_folder_stays` | Integration |
+| REQ-053 | With no task folder, run install. Task Scheduler shows the folder with every task in it. | Manual |
+| REQ-054 | `test_install.py::test_order` | Integration |
+| REQ-055 | `test_install.py::test_nothing_enabled`, `test_install.py::test_only_keepalive`, `test_install.py::test_only_event_rules` | Integration |
+| REQ-056 | `test_install.py::test_steps_are_recorded_first`, `test_install.py::test_interrupted_install_can_be_undone`, `test_install.py::test_record_cannot_be_written` | Integration |
+| REQ-057 | `test_install.py::test_failed_step_is_undone`, `test_install.py::test_task_created_after_the_probe`, `test_install.py::test_generated_target_cannot_be_written`, `test_install.py::test_failed_undo_can_be_finished_later` | Integration |
+| REQ-057 | Run install and decline the UAC prompt, also the one for the undo. Install exits with 1, and no target is linked. A later uninstall with the prompt accepted exits with 0 and leaves no record. | Manual |
+| REQ-058 | `test_install.py::test_failed_step_is_undone`, `test_install.py::test_failed_read_changes_nothing`, `test_install.py::test_missing_powershell`, `test_install.py::test_refuses_each_existing_task` | Integration |
 
 ### 2.6 Uninstall
 
 | Requirement | Test | Kind |
 |---|---|---|
-| REQ-060 | `test_uninstall.py::test_reverses_everything`, `test_uninstall.py::test_order`, `test_uninstall.py::test_ignores_the_configuration`, `test_uninstall.py::test_works_outside_the_installing_distro_environment`, `test_uninstall.py::test_only_its_own_targets` | Integration |
+| REQ-059 | `test_uninstall.py::test_reverses_everything`, `test_uninstall.py::test_order`, `test_uninstall.py::test_ignores_the_configuration`, `test_uninstall.py::test_works_outside_the_installing_distro_environment`, `test_uninstall.py::test_only_its_own_targets` | Integration |
+| REQ-060 | `test_uninstall.py::test_holds_are_stopped`, `test_scripts.py::test_scripts_match_the_reviewed_copies` | Integration |
+| REQ-060 | Restart, sign in and note `pgrep -fa 'sleep infinity'`. Run uninstall from a terminal: the same command then shows nothing. Sign out and in: `ls` on the mount of a Windows drive lists its files. | Manual |
 | REQ-061 | `test_uninstall.py::test_reverses_everything`, `test_install.py::test_install_killed_between_two_tasks` | Integration |
 | REQ-061 | Run uninstall after a default install. Task Scheduler shows neither the tasks nor the folder. | Manual |
 | REQ-062 | `test_uninstall.py::test_existing_task_folder_stays`, `test_uninstall.py::test_created_folder_in_use_stays`, `test_uninstall.py::test_root_folder_is_never_removed` | Integration |
@@ -176,6 +180,7 @@ Tests are named `<file>::<test>` in `tests/`. A requirement with automated and m
 | REQ-069 | `test_uninstall.py::test_failed_step_is_kept_and_the_rest_undone`, `test_uninstall.py::test_every_step_fails`, `test_uninstall.py::test_failed_stop`, `test_uninstall.py::test_missing_powershell` | Integration |
 | REQ-070 | `test_uninstall.py::test_failed_step_is_kept_and_the_rest_undone`, `test_uninstall.py::test_every_step_fails`, `test_powershell.py::test_elevated_error_is_reported` | Integration |
 | REQ-071 | `test_uninstall.py::test_work_already_gone_counts_as_undone`, `test_uninstall.py::test_created_folder_in_use_stays`, `test_uninstall.py::test_install_works_again_afterwards` | Integration |
+| REQ-071 | Delete "On Lock" in Task Scheduler and run uninstall: it exits with 0 and leaves no record. Repeat after deleting every task and the folder. | Manual |
 | REQ-072 | `test_uninstall.py::test_failed_step_is_kept_and_the_rest_undone`, `test_uninstall.py::test_every_step_fails`, `test_install.py::test_failed_undo_can_be_finished_later` | Integration |
 | REQ-073 | `test_uninstall.py::test_without_a_record` | Integration |
 | REQ-074 | `test_uninstall.py::test_unreadable_record` | Integration |
@@ -184,7 +189,7 @@ Tests are named `<file>::<test>` in `tests/`. A requirement with automated and m
 
 | Requirement | Test | Kind |
 |---|---|---|
-| REQ-075 | `test_config.py::test_forbidden_characters`, `test_config.py::test_distro_starts_with_a_letter_or_digit`, `test_config.py::test_rule_name_format`, `test_config.py::test_current_distro_is_checked` | Integration |
+| REQ-075 | `test_config.py::test_forbidden_characters`, `test_config.py::test_rule_name_format`, `test_config.py::test_current_distro_is_checked` | Integration |
 | REQ-075 | `test_properties.py::test_forbidden_character_is_refused`, `test_properties.py::test_valid_values_arrive_unchanged` | Property |
 | REQ-076 | `test_config.py::test_control_characters`, `test_config.py::test_line_break_at_the_end` | Integration |
 | REQ-076 | `test_properties.py::test_control_character_is_refused` | Property |
