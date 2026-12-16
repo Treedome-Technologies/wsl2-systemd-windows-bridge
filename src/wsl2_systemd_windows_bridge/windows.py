@@ -1,7 +1,7 @@
 """Reads from Windows and creates and removes scheduled tasks, through Windows PowerShell.
 
-Every value placed in a script was checked by `settings.py`, or is XML, so none can end the quotes
-or the here-string around it.
+Every value install places in a script was checked by `settings.py`, or is XML, so none can end the
+quotes or the here-string around it. Uninstall takes the same values back from the install record.
 """
 
 import base64
@@ -9,7 +9,7 @@ import functools
 from collections.abc import Iterable
 
 from .commands import run
-from .tasks import Task
+from .tasks import HOLD_TASKS, Task
 
 ################################################################################
 # Globals
@@ -39,8 +39,10 @@ $options = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $scrip
 $run = Start-Process powershell.exe $options -Verb RunAs -Wait -PassThru -WindowStyle Hidden
 }} finally {{ Remove-Item -LiteralPath $script -ErrorAction SilentlyContinue }}
 if ($run.ExitCode) {{
+if (Test-Path -LiteralPath $errors) {{
 Get-Content -LiteralPath $errors -Encoding UTF8
 Remove-Item -LiteralPath $errors
+}} else {{ "the elevated PowerShell exited with $($run.ExitCode) and gave no reason" }}
 exit 1
 }}"""
 # The error file goes next to the script: an administrator's account may have another %TEMP%.
@@ -159,7 +161,8 @@ def remove_tasks(folder: str, names: list[str], *, elevated: bool, created_folde
     """remove_tasks
 
     Removes the tasks, newest first, and then the folder if install created it and it is empty.
-    What is already gone is no error.
+    What is already gone is no error. Windows lets a removed task run on, so a hold is stopped
+    first.
 
     Args:
         folder (str): The task folder.
@@ -167,11 +170,14 @@ def remove_tasks(folder: str, names: list[str], *, elevated: bool, created_folde
         elevated (bool): Whether it takes an administrator.
         created_folder (bool): Whether install created the folder.
     """
-    lines = [
-        f"try {{ Unregister-ScheduledTask -TaskPath '{folder}' -TaskName '{name}' "
-        "-Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }"
-        for name in reversed(names)
-    ]
+    lines = []
+    for name in reversed(names):
+        task = f"-TaskPath '{folder}' -TaskName '{name}'"
+        stop = f"Stop-ScheduledTask {task}; " if name in HOLD_TASKS else ""
+        lines.append(
+            f"try {{ {stop}Unregister-ScheduledTask {task} -Confirm:$false }} "
+            "catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }"
+        )
     if created_folder:
         name = folder.strip("\\")
         lines.append(

@@ -67,8 +67,7 @@ def plan_tasks(config: settings.Settings) -> tuple[list[Task], bool]:
     """
     if not (config.triggers or config.rules or config.keepalive):
         return [], True
-    distro = config.distro or settings.current_distro()
-    tasks = define_tasks(config, distro, *windows.read_user())
+    tasks = define_tasks(config, settings.current_distro(), *windows.read_user())
     folder_exists, taken = windows.probe(config.folder, [task.name for task in tasks])
     if taken:
         raise BridgeError(f"the task {config.folder}{taken[0]} already exists; remove it first")
@@ -218,6 +217,28 @@ UNDO: dict[str, Callable[[Any], None]] = {
 }
 
 
+def valid_step(step: object) -> bool:
+    """valid_step
+
+    Tells whether a value from the install record is a step that install writes.
+
+    Args:
+        step (object): The value.
+
+    Returns:
+        bool: True for a step.
+    """
+    match step:
+        case ["generate" | "link", str()] | ["linger", None]:
+            return True
+        case [
+            "tasks",
+            {"folder": str(), "names": [*names], "elevated": bool(), "created_folder": bool()},
+        ]:
+            return all(isinstance(name, str) for name in names)
+    return False
+
+
 def uninstall() -> int:
     """uninstall
 
@@ -228,6 +249,8 @@ def uninstall() -> int:
     """
     try:
         steps = json.loads(RECORD.read_text("utf-8"))
+        if not (isinstance(steps, list) and steps and all(map(valid_step, steps))):
+            raise ValueError("it isn't a record that install wrote")
     except FileNotFoundError:
         log.info("Nothing to uninstall: there is no %s", RECORD.name)
         return 0

@@ -29,6 +29,8 @@ Four more tasks keep WSL running and up to date:
 
 **Each sign-out restarts the distro.** Your units stop and start again, and unsaved work in WSL is lost. WSL left running through a sign-out would lose access to the Windows drives and programs. To avoid the restart, turn off the `startup` trigger or `keepalive`; WSL then doesn't run while you are signed out.
 
+**A WSL update can end your open WSL sessions and services,** at sign-in or on wake, when there is a new version. To update by hand instead, turn off `update`.
+
 ## Requirements
 
 - WSL2 with systemd on (`[boot]` `systemd=true` in `/etc/wsl.conf`) and Windows interop on, which is the default
@@ -67,14 +69,14 @@ WantedBy=windows-unlock.target windows-resume.target
 
 It runs each time the event happens. To try it without the event, run `systemctl --user start windows-unlock.target`.
 
-There are no targets for sign-out and shutdown: both stop your units in order, so use `ExecStop=`. Windows offers no trigger before sleep. For schedules, use systemd timers.
+There are no targets for sign-out and shutdown. A sign-out stops your units, so use `ExecStop=`, and keep it short: WSL doesn't wait long. When Windows shuts down, it can end WSL before any `ExecStop=` runs. Windows offers no trigger before sleep. For schedules, use systemd timers.
 
 ### Settings
 
 Everything is on by default. To change something, copy `config.example.toml`, which explains every setting, to `config.toml` and edit it. Then uninstall and install again.
 
 - `[triggers]` turns single triggers off.
-- `[tasks]` sets the Task Scheduler folder and the distro, and turns `keepalive` and `update` off.
+- `[tasks]` sets the Task Scheduler folder, and turns `keepalive` and `update` off.
 - `[on_battery]` sets which tasks run on battery; all do by default. A task that is off there doesn't start on battery and ends when the computer switches to it. With `keepalive` or `hold` off, WSL and your services may stop on battery.
 - `[[event_rule]]` adds a trigger on event-log entries, by source, event ID or an XPath query.
 
@@ -86,11 +88,11 @@ Each event adds one "Reached target" line to your journal:
 journalctl --user -u 'windows-*.target' --grep 'Reached target' -f
 ```
 
-The Windows side is in each task's history in Task Scheduler.
+The Windows side is in each task's history in Task Scheduler, once you turn on "Enable All Tasks History" there.
 
 ## Guarantees
 
-- A failed install is undone. Install never replaces an existing Windows task.
+- A failed install is undone. If it had started on the Windows tasks, that can take a second administrator prompt; if you decline it, run uninstall to finish. Install never replaces an existing Windows task.
 - Uninstall reverses exactly what install did, whatever the settings now say. If a step fails, it finishes the others, says what failed and exits with 1; run it again to finish.
 - Linger, which keeps your systemd user services running without a login, is turned on only if it was off, and turned off again only in that case.
 
@@ -103,6 +105,7 @@ The Windows side is in each task's history in Task Scheduler.
 
 ## Known limits
 
+- With Windows' Fast Startup on, turning the computer on after "Shut down" may not count as a startup for Task Scheduler. The startup target and the hold from boot may then not start until you restart. To avoid that, turn Fast Startup off.
 - Linux GUI windows (WSLg) don't show when WSL was started before you signed in, until WSL restarts. Save your work, run `wsl --shutdown` in Windows, then start the task "Start WSL2" in Task Scheduler.
 - Whether your services can reach Windows drives and programs while nobody is signed in is up to Windows and WSL.
 

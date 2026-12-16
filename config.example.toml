@@ -19,12 +19,11 @@ resume = true             # the computer woke from sleep
 [tasks]
 # The Task Scheduler folder for every task: '\' for the root, or one folder like '\Custom\'.
 folder = '\wsl2-systemd-windows-bridge\'
-# The WSL distro the tasks run in. Empty means the one you run install in.
-distro = ""
 # Keep WSL running from sign-in. With the startup trigger also from boot and while you are signed
 # out, which restarts the distro at each sign-out.
 keepalive = true
-# Update WSL at sign-in and on wake (needs an administrator). Needs keepalive.
+# Update WSL at sign-in and on wake (needs an administrator). Needs keepalive. An update can end
+# open WSL sessions and services.
 update = true
 
 # Whether a task runs on battery. One that is off doesn't start on battery, and Windows ends it when

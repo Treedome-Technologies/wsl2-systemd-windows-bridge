@@ -47,10 +47,11 @@ class Format(NamedTuple):
 CONTROLS = r"\x00-\x1f\x7f-\x9f\u2028\u2029\ufffe\uffff"
 UNSAFE = CONTROLS + r"'\"<>&\u2018-\u201e"
 UNSAFE_NAMES = "quotes, <, >, &, control characters or spaces at the ends"
-# Removing a task could read *, ?, [, ] and ` as wildcards and match another folder.
+# Removing a task could read *, ?, [, ] and ` as wildcards and match another folder, and Windows
+# could read / as a nested one.
 FOLDER = Format(
-    re.compile(rf"\\(?:(?!\s)[^\\*?\[\]`{UNSAFE}]+(?<!\s)\\)?"),
-    rf"'\' or one folder like '\Custom\', its name without \, *, ?, [, ], `, {UNSAFE_NAMES}",
+    re.compile(rf"\\(?:(?!\s)[^\\/*?\[\]`{UNSAFE}]+(?<!\s)\\)?"),
+    rf"'\' or one folder like '\Custom\', its name without \, /, *, ?, [, ], `, {UNSAFE_NAMES}",
 )
 DISTRO = Format(
     re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*"),
@@ -89,13 +90,12 @@ class EventRule:
 class Settings:
     """Settings
 
-    The whole configuration. `distro` is empty for the distro install runs in.
+    The whole configuration.
     """
 
     triggers: tuple[str, ...]
     rules: tuple[EventRule, ...]
     folder: str
-    distro: str
     keepalive: bool
     update: bool
     on_battery: dict[str, bool]
@@ -258,9 +258,8 @@ def parse(data: dict[str, Any]) -> Settings:
     """
     check_table(data, "the file", ("triggers", "tasks", "on_battery", "event_rule"))
     triggers = check_table(data.get("triggers", {}), "triggers", TRIGGER_TASKS)
-    tasks = check_table(data.get("tasks", {}), "tasks", ("folder", "distro", "keepalive", "update"))
+    tasks = check_table(data.get("tasks", {}), "tasks", ("folder", "keepalive", "update"))
     on_battery = check_table(data.get("on_battery", {}), "on_battery", BATTERY_KEYS)
-    distro = tasks.get("distro", "")
     keepalive = read_flag(tasks, "tasks", "keepalive")
     update = read_flag(tasks, "tasks", "update")
     if update and not keepalive:
@@ -272,7 +271,6 @@ def parse(data: dict[str, Any]) -> Settings:
         triggers=tuple(key for key in TRIGGER_TASKS if read_flag(triggers, "triggers", key)),
         rules=read_rules(data.get("event_rule", [])),
         folder=check_text(tasks.get("folder", DEFAULT_FOLDER), "tasks.folder", FOLDER),
-        distro="" if distro == "" else check_text(distro, "tasks.distro", DISTRO),
         keepalive=keepalive,
         update=update,
         on_battery={key: read_flag(on_battery, "on_battery", key) for key in BATTERY_KEYS},
@@ -308,5 +306,4 @@ def current_distro() -> str:
     Returns:
         str: The distro's name.
     """
-    name = os.environ.get("WSL_DISTRO_NAME")
-    return check_text(name, "without tasks.distro, WSL_DISTRO_NAME", DISTRO)
+    return check_text(os.environ.get("WSL_DISTRO_NAME"), "WSL_DISTRO_NAME", DISTRO)

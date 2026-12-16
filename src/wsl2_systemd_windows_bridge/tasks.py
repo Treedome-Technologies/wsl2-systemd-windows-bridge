@@ -30,6 +30,7 @@ KEEPALIVE_TASK = "Start WSL2"
 BOOT_HOLD_TASK = "Start WSL2 At Startup"
 SIGN_OUT_TASK = "Restart WSL2 After Sign-out"
 UPDATE_TASK = "Update WSL2"
+HOLD_TASKS = (KEEPALIVE_TASK, BOOT_HOLD_TASK, SIGN_OUT_TASK)
 
 # Windows finds these in its system folder.
 CONHOST = "conhost.exe"
