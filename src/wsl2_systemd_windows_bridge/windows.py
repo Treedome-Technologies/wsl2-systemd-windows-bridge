@@ -9,7 +9,7 @@ import functools
 from collections.abc import Iterable
 
 from .commands import run
-from .tasks import HOLD_TASKS, Task
+from .tasks import Task
 
 ################################################################################
 # Globals
@@ -161,8 +161,7 @@ def remove_tasks(folder: str, names: list[str], *, elevated: bool, created_folde
     """remove_tasks
 
     Removes the tasks, newest first, and then the folder if install created it and it is empty.
-    What is already gone is no error. Windows lets a removed task run on, so a hold is stopped
-    first.
+    What is already gone is no error.
 
     Args:
         folder (str): The task folder.
@@ -170,14 +169,11 @@ def remove_tasks(folder: str, names: list[str], *, elevated: bool, created_folde
         elevated (bool): Whether it takes an administrator.
         created_folder (bool): Whether install created the folder.
     """
-    lines = []
-    for name in reversed(names):
-        task = f"-TaskPath '{folder}' -TaskName '{name}'"
-        stop = f"Stop-ScheduledTask {task}; " if name in HOLD_TASKS else ""
-        lines.append(
-            f"try {{ {stop}Unregister-ScheduledTask {task} -Confirm:$false }} "
-            "catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }"
-        )
+    lines = [
+        f"try {{ Unregister-ScheduledTask -TaskPath '{folder}' -TaskName '{name}' "
+        "-Confirm:$false } catch { if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw } }"
+        for name in reversed(names)
+    ]
     if created_folder:
         name = folder.strip("\\")
         lines.append(

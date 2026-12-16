@@ -7,13 +7,14 @@ newest first, and drops each one from the record once it is undone.
 import getpass
 import json
 import logging
+import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from . import BridgeError, settings, windows
 from .commands import run
-from .tasks import Task, define_tasks, target_name
+from .tasks import HOLD, HOLD_TASKS, Task, define_tasks, target_name
 
 ################################################################################
 # Globals
@@ -204,12 +205,19 @@ def undo_linger(_: None) -> None:
 def undo_tasks(removal: dict[str, Any]) -> None:
     """undo_tasks
 
-    Removes the Windows tasks.
+    Removes the Windows tasks, then ends the holds they started: a removed or stopped task leaves
+    its `wsl.exe` running, which ends with the Linux process it runs.
 
     Args:
         removal (dict[str, Any]): The arguments of `windows.remove_tasks`.
     """
     windows.remove_tasks(**removal)
+    if set(HOLD_TASKS) & set(removal["names"]):
+        # pkill exits with 1 when there is no hold to end.
+        run(
+            ["pkill", "--euid", str(os.geteuid()), "--exact", "--full", HOLD],
+            harmless="failed (1)",
+        )
 
 
 UNDO: dict[str, Callable[[Any], None]] = {

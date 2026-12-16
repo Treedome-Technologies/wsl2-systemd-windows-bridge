@@ -38,7 +38,7 @@ Four more tasks keep WSL running and up to date:
 
 ## Install
 
-Run in the WSL distro you want to use, from the tool's folder:
+In a normal terminal of the WSL distro you want to use (not in tmux or a service), run from the tool's folder:
 
 ```bash
 ./setup-bridge install

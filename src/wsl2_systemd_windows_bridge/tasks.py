@@ -31,6 +31,9 @@ BOOT_HOLD_TASK = "Start WSL2 At Startup"
 SIGN_OUT_TASK = "Restart WSL2 After Sign-out"
 UPDATE_TASK = "Update WSL2"
 HOLD_TASKS = (KEEPALIVE_TASK, BOOT_HOLD_TASK, SIGN_OUT_TASK)
+# What keeps the distro running. The 0 adds nothing to the wait; it tells the tool's own holds
+# from any other sleep, so that uninstall ends only those.
+HOLD = "/usr/bin/sleep infinity 0"
 
 # Windows finds these in its system folder.
 CONHOST = "conhost.exe"
@@ -270,7 +273,7 @@ def hold_tasks(config: Settings, distro: str, user: str, sid: str) -> list[Task]
         list[Task]: The tasks.
     """
     # WSL stops a distro once no Windows process holds it; systemd services don't count.
-    hold = in_distro(distro, "/usr/bin/sleep infinity")
+    hold = in_distro(distro, HOLD)
     logon_and_wake = [logon_trigger(user), event_trigger("System", WAKE)]
     tasks = [
         define(

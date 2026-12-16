@@ -306,4 +306,10 @@ def current_distro() -> str:
     Returns:
         str: The distro's name.
     """
-    return check_text(os.environ.get("WSL_DISTRO_NAME"), "WSL_DISTRO_NAME", DISTRO)
+    try:
+        return check_text(os.environ.get("WSL_DISTRO_NAME"), "WSL_DISTRO_NAME", DISTRO)
+    except BridgeError as error:
+        raise BridgeError(
+            f"{error}; run install from a normal WSL terminal, since services, and tmux run as "
+            "one, don't have this variable"
+        ) from error
